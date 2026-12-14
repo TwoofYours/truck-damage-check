@@ -30,3 +30,7 @@ Eine ZIP-Datei kann neben den Bildern eine `vorschlaege.json` enthalten: `[{"fil
 
 ## Datenbank (Supabase)
 Anmeldung per E-Mail-Link oder Code (ohne Passwort). Meldungen (Kennzeichen, Art, Bauteil, Schwere, Position, Notiz, Fahrzeug nutzbar ja/nein, Foto) gehen über „An Werkstatt senden“ in die Datenbank (Projekt LKW-Module, Frankfurt). Fahrer sehen beim Eintippen des Kennzeichens die bereits gemeldeten offenen Schäden. Reiter „Werkstatt“ (Rolle werkstatt/admin): Schäden nach Fahrzeug, live aktualisiert, Entscheidung reparieren/belassen, Stand, Notiz, CSV-Export für Monday mit Fotolinks (7 Tage gültig).
+
+## Grafiken
+- LKW- und Trailer-Sinnbild: aus dem amtlichen Zusatzzeichen 1048-14 („nur Sattelkraftfahrzeuge“) der StVO, als amtliches Werk gemeinfrei (§ 5 UrhG).
+- Transporter- und Pkw-Icon: [Material Design Icons](https://github.com/Templarian/MaterialDesign) (`van-utility`, `car-side`), Apache License 2.0.

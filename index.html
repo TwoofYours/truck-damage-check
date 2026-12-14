@@ -71,12 +71,12 @@ button:disabled{opacity:.45;cursor:default}
 .chips button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y);color:var(--ink)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-top:12px;display:grid;gap:12px;box-shadow:var(--sh)}
 .panel[hidden]{display:none}
-.zonen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.zonen.sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
-.zonen button{min-height:64px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;line-height:1.2;border-radius:12px}
-.zs{width:100%;max-width:120px;height:46px;flex:none;margin-bottom:2px}
-.zs .an{fill:var(--card);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}.zs .aus{fill:var(--sunk);stroke:var(--line2);stroke-width:1.4;stroke-linejoin:round}
-.zs circle.an{fill:var(--ink)}.zs circle.aus{fill:var(--line2)}.zs .nabe{fill:var(--card)!important;stroke:none}.zs .fenster{fill:var(--line)}
-.zs .hl{fill:var(--y);opacity:.55;stroke:var(--y);stroke-width:1.2}.zs .pf{font-size:8px;fill:var(--mute);font-family:system-ui,sans-serif}
+.zonen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.zonen.sub{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.zonen button{min-height:44px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;font-size:15px;font-weight:600;line-height:1.25;border-radius:14px;text-align:left}
+.zonen.sub button{padding:10px;font-size:14px}
+.zs{width:100%;height:64px;flex:none;margin-bottom:4px}.zonen.sub .zs{height:44px}
+.zs .fz{fill:#5f5b53}.zs .aus{fill:#dcd9d0}.zs .hl{fill:var(--y)}
+@media (prefers-color-scheme: dark){.zs .fz{fill:#b9b5ab}.zs .aus{fill:#4a4a46}}
 .zonen button small{font-size:12px;color:var(--mute);font-weight:400}.zonen button small.hat{color:var(--bad)}
 .zonen button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y)}
 .dub{background:var(--ysoft);border:1px solid var(--y2);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
@@ -155,7 +155,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <div style="margin-top:12px"><p class="hint" style="margin:0 0 6px">Fahrzeugart</p><div class="chips" id="s-fz"></div></div>
   <div id="known"></div>
   <div class="panel" id="bereich-box" style="margin-top:12px">
-    <b>Wo ist der Schaden?</b><p class="hint" style="margin:2px 0 10px">Erst die Seite antippen, dann das Foto machen.</p>
+    <b>Wo ist der Schaden?</b><p class="hint" style="margin:2px 0 10px">Erst den Bereich antippen, dann das Foto machen. Blau ist der gewählte Bereich.</p>
     <div class="zonen" id="zonen"></div><div class="zonen sub" id="zonen-sub" hidden></div>
     <p class="hint" id="bereich-info" style="margin:10px 0 0"></p>
   </div>
@@ -724,41 +724,46 @@ function zeigeBekannte(){
       return `<div class="mk">${u ? fotoMitPin(u, f.rahmen, 'mkimg') : '<span class="ph"></span>'}<b>${esc(d.art)}</b><small>${esc([d.bereich, d.bauteil].filter(Boolean).join(' · '))}</small><small>${new Date(d.gemeldet_am).toLocaleDateString('de-DE')}${d.fahrzeug_nutzbar ? '' : ' · <span style="color:var(--bad)">nicht nutzbar</span>'}</small><small>Werkstatt: ${esc(d.werkstatt_entscheidung === 'belassen' ? 'erst mal belassen' : d.werkstatt_entscheidung)}</small></div>`; }).join('')}</div></div>`;
   const ka = $('#k-alle'); if (ka) ka.onclick = () => { bereich = null; zonenZeigen(); zeigeBekannte(); };
 }
-// Bereich am Fahrzeug: Hauptseiten, Seiten in Drittel
+// Bereich am Fahrzeug: Kacheln je Fahrzeugart, Seiten in Abschnitte geteilt
+// Sinnbilder: LKW und Trailer aus dem amtlichen Zusatzzeichen 1048-14 (gemeinfrei, § 5 UrhG), Front links;
+// Transporter und Pkw: Material Design Icons (Apache License 2.0, github.com/Templarian/MaterialDesign), Front rechts.
 const ZONEN = {
-  'Trailer / Auflieger': [['Stirnwand vorne'], ['Linke Seite', 1], ['Rechte Seite', 1], ['Heck / Türen'], ['Dach'], ['Unten / Unterfahrschutz']],
-  _: [['Front'], ['Linke Seite', 1], ['Rechte Seite', 1], ['Heck'], ['Dach'], ['Unten']] };
-const DRITTEL = ['vorne', 'Mitte', 'hinten'];
-// Schema von oben, Front oben: zeigt, welcher Teil des Fahrzeugs gemeint ist
+  'Trailer / Auflieger': [['Stirnwand', 'front'], ['Linke Seite', 'seite', 1], ['Rechte Seite', 'seite', 1], ['Heck / Türen', 'heck'], ['Dach', 'dach'], ['Unten / Unterfahrschutz', 'unten']],
+  'LKW / Zugmaschine': [['Front', 'front'], ['Linke Seite', 'seite', 1], ['Rechte Seite', 'seite', 1], ['Rückwand Fahrerhaus', 'rueck'], ['Heck / Rahmenende', 'heck'], ['Dach', 'dach'], ['Unten / Rahmen', 'unten']],
+  _: [['Front', 'front'], ['Linke Seite', 'seite', 1], ['Rechte Seite', 'seite', 1], ['Heck', 'heck'], ['Dach', 'dach'], ['Unten', 'unten']] };
+const teile = () => fzArt === 'LKW / Zugmaschine' ? ['Fahrerhaus', 'hinter Fahrerhaus'] : ['vorne', 'Mitte', 'hinten'];
+const SB = {
+  zug: "M82.164 176.742a6 6 0 0 1-5.625-3.894l-15.008-40.036A23.9 23.9 0 0 1 60 124.387V77.742a6 6 0 0 1 6.004-6.004h12A27.01 27.01 0 0 0 96 97.195c14.055 4.965 29.48-2.398 34.457-16.453h36.09A27 27 0 0 0 192 98.734c14.91 0 26.996-12.086 26.996-26.996H228c0 19.887-16.113 36-36 36h-60v69.004zM79.5 164.742h31.492l.004-30.008-42.758-5.031a1.205 1.205 0 0 0-1.336 1.063c-.027.183 0 .371.063.554zM105.004 92.742C93.406 92.742 84 83.336 84 71.738c0-11.593 9.406-21.004 21.004-21.004 11.594 0 21 9.411 21 21.004 0 11.598-9.406 21.004-21 21.004M192 92.742c-11.594 0-21.004-9.406-21.004-21.004 0-11.593 9.41-21.004 21.004-21.004 11.605 0 21.004 9.411 21.004 21.004 0 11.598-9.399 21.004-21.004 21.004",
+  aufl: "M156 197.742v-84h264v84zM336 107.738c-19.875 0-36-16.113-36-36h9.004c0 7.68 3.269 14.996 8.988 20.129 11.125 9.93 28.192 8.992 38.137-2.133h7.754a26.95 26.95 0 0 0 20.117 9c14.91 0 26.996-12.086 26.996-26.996H420c0 19.887-16.113 36-36 36zM336 92.742c-11.594 0-20.992-9.406-20.992-21.004 0-11.593 9.398-21.004 20.992-21.004s21.004 9.411 21.004 21.004c0 11.598-9.41 21.004-21.004 21.004M384 92.742c-11.594 0-21.004-9.406-21.004-21.004 0-11.593 9.41-21.004 21.004-21.004 11.605 0 21.004 9.411 21.004 21.004 0 11.598-9.399 21.004-21.004 21.004",
+  van: "M3 7c-1.11 0-2 .89-2 2v8h2a3 3 0 0 0 3 3a3 3 0 0 0 3-3h6a3 3 0 0 0 3 3a3 3 0 0 0 3-3h2v-4c0-1.11-.89-2-2-2l-3-4zm12 1.5h2.5l1.96 2.5H15zm-9 7A1.5 1.5 0 0 1 7.5 17A1.5 1.5 0 0 1 6 18.5A1.5 1.5 0 0 1 4.5 17A1.5 1.5 0 0 1 6 15.5m12 0a1.5 1.5 0 0 1 1.5 1.5a1.5 1.5 0 0 1-1.5 1.5a1.5 1.5 0 0 1-1.5-1.5a1.5 1.5 0 0 1 1.5-1.5",
+  pkw: "m16 6l3 4h2c1.11 0 2 .89 2 2v3h-2a3 3 0 0 1-3 3a3 3 0 0 1-3-3H9a3 3 0 0 1-3 3a3 3 0 0 1-3-3H1v-3c0-1.11.89-2 2-2l3-4zm-5.5 1.5H6.75L4.86 10h5.64zm1.5 0V10h5.14l-1.89-2.5zm-6 6A1.5 1.5 0 0 0 4.5 15A1.5 1.5 0 0 0 6 16.5A1.5 1.5 0 0 0 7.5 15A1.5 1.5 0 0 0 6 13.5m12 0a1.5 1.5 0 0 0-1.5 1.5a1.5 1.5 0 0 0 1.5 1.5a1.5 1.5 0 0 0 1.5-1.5a1.5 1.5 0 0 0-1.5-1.5" };
+const ZR = {
+  tr:  {front: [150, 100, 42, 104], heck: [384, 45, 44, 159], dach: [150, 164, 276, 40], unten: [150, 45, 276, 84], seite: [150, 45, 276, 159], t0: [150, 45, 94, 159], t1: [244, 45, 88, 159], t2: [332, 45, 94, 159]},
+  lkw: {front: [52, 60, 30, 124], rueck: [106, 92, 32, 92], heck: [194, 45, 42, 70], dach: [54, 146, 84, 38], unten: [52, 45, 184, 52], seite: [54, 45, 180, 137], t0: [52, 45, 82, 140], t1: [134, 45, 102, 140]},
+  van: {front: [18.6, 6, 6, 14], heck: [0, 6, 5, 14], dach: [0, 5, 20, 5.5], unten: [0, 13.8, 24, 9], seite: [0, 5, 24, 18], t0: [16.4, 5, 7.6, 18], t1: [8.8, 5, 7.6, 18], t2: [0, 5, 8.8, 18]},
+  pkw: {front: [18.6, 8, 6, 9], heck: [0, 8, 5, 9], dach: [4, 4, 15, 5], unten: [0, 11.6, 24, 8], seite: [0, 4, 24, 16], t0: [16, 4, 8, 16], t1: [8, 4, 8, 16], t2: [0, 4, 8, 16]} };
+let zid = 0;
 function zonenBild(name){
-  // Seitenansicht, Front links. Rechte Seite: gespiegelt (Front rechts). Nicht gemeinter Fahrzeugteil grau.
-  const art = fzArt === 'Trailer / Auflieger' ? 'tr' : fzArt === 'LKW / Zugmaschine' ? 'lkw' : 'van';
-  const rad = (cx, cls) => `<circle cx="${cx}" cy="39" r="5" class="${cls}"/><circle cx="${cx}" cy="39" r="1.8" class="${cls} nabe"/>`;
-  const zug = cls => `<g class="${cls}"><path d="M6 36 V16 Q6 8 14 8 H28 V36 Z"/><path d="M9 12 H20 V20 H9 Z" class="fenster"/><path d="M28 30 H46 V36 H28 Z"/>${rad(14, cls)}${rad(38, cls)}</g>`;
-  const auf = cls => `<g class="${cls}"><rect x="32" y="5" width="84" height="27" rx="1.5"/><path d="M40 32 V36 M108 32 V34"/>${rad(92, cls)}${rad(104, cls)}</g>`;
-  let bild, B;
-  if (art === 'tr') { bild = zug('aus') + auf('an'); B = {x: 32, y: 5, w: 84, h: 27}; }
-  else if (art === 'lkw') { bild = auf('aus') + zug('an'); B = {x: 6, y: 8, w: 40, h: 28}; }
-  else { bild = `<g class="an"><path d="M10 34 V20 L22 9 H100 Q108 9 108 17 V34 Z"/><path d="M24 13 H40 V22 H16 Z" class="fenster"/>${rad(30, 'an')}${rad(92, 'an')}</g>`; B = {x: 10, y: 9, w: 98, h: 25}; }
-  const [haupt, teil] = name.split(' · '), i = ['vorne', 'Mitte', 'hinten'].indexOf(teil), rechts = /^Rechte/.test(haupt), t = B.w / 3;
-  const f = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="hl"/>`;
-  let m = '';
-  if (/^(Linke|Rechte)/.test(haupt)) m = i >= 0 ? f(B.x + i * t, B.y, t, B.h) : f(B.x, B.y, B.w, B.h);
-  else if (/^(Front|Stirnwand)/.test(haupt)) m = f(B.x - 2, B.y - 1, 7, B.h + 2);
-  else if (/^Heck/.test(haupt)) m = f(B.x + B.w - 5, B.y - 1, 7, B.h + 2);
-  else if (/^Dach/.test(haupt)) m = f(B.x, B.y - 3, B.w, 7);
-  else if (/^Unten/.test(haupt)) m = f(B.x, B.y + B.h - 1, B.w, 6);
-  const vb = art === 'lkw' ? 78 : 120; // Zugmaschine größer zeigen, Auflieger nur angedeutet
-  return `<svg class="zs" viewBox="0 0 ${vb} 46" aria-hidden="true"><g${rechts ? ` transform="translate(${vb} 0) scale(-1 1)"` : ''}>${bild}${m}</g></svg>`;
+  const art = fzArt === 'Trailer / Auflieger' ? 'tr' : fzArt === 'LKW / Zugmaschine' ? 'lkw' : fzArt === 'Pkw' ? 'pkw' : 'van';
+  const Z = ZONEN[fzArt] || ZONEN._, [haupt, teil] = name.split(' · '), eintrag = Z.find(z => z[0] === haupt), key = eintrag ? eintrag[1] : null;
+  const ti = teile().indexOf(teil), r = key ? ZR[art][key === 'seite' && ti >= 0 ? 't' + ti : key] : null, id = 'zc' + (++zid);
+  const links = haupt === 'Linke Seite', rechts = haupt === 'Rechte Seite';
+  if (art === 'van' || art === 'pkw') { // Front rechts: linke Seite gespiegelt
+    const form = SB[art], m = links ? ' transform="translate(24 0) scale(-1 1)"' : '';
+    return `<svg class="zs" viewBox="0 ${art === 'pkw' ? 3 : 4} 24 17" aria-hidden="true"><g${m}><path d="${form}" class="fz"/>${r ? `<clipPath id="${id}"><path d="${form}"/></clipPath><rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="hl" clip-path="url(#${id})"/>` : ''}</g></svg>`;
+  }
+  const [x0, x1, form, aus] = art === 'tr' ? [54, 428, SB.aufl, `<path d="${SB.zug}" class="aus"/>`] : [54, 236, SB.zug, ''];
+  const tf = rechts ? `matrix(-1 0 0 -1 ${x0 + x1} 210)` : 'matrix(1 0 0 -1 0 210)'; // Front links: rechte Seite gespiegelt
+  return `<svg class="zs" viewBox="${x0} 4 ${x1 - x0} 162" aria-hidden="true"><g transform="${tf}">${aus}<path d="${form}" class="fz"/>${r ? `<clipPath id="${id}"><path d="${form}"/></clipPath><rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="hl" clip-path="url(#${id})"/>` : ''}</g></svg>`;
 }
 let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null;
 function zonenZeigen(){
   const box = $('#bereich-box'), Z = ZONEN[fzArt] || ZONEN._, offen = (kBekannt && kBekannt.data) || [];
   const zahl = pre => { const n = offen.filter(d => d.bereich && (d.bereich === pre || d.bereich.startsWith(pre + ' · '))).length; return n ? `<small class="hat">${n} gemeldet</small>` : '<small>&nbsp;</small>'; };
-  $('#zonen').innerHTML = Z.map(([n, geteilt]) => `<button type="button" data-z="${esc(n)}" data-t="${geteilt ? 1 : ''}" aria-pressed="${!!bereich && (bereich === n || bereich.startsWith(n + ' · ') || zonenSeite === n)}">${zonenBild(n)}${esc(n)}${zahl(n)}</button>`).join('');
+  $('#zonen').innerHTML = Z.map(([n, , geteilt]) => `<button type="button" data-z="${esc(n)}" data-t="${geteilt ? 1 : ''}" aria-pressed="${zonenSeite === n || (!!bereich && (bereich === n || bereich.startsWith(n + ' · ')))}">${zonenBild(n)}${esc(n)}${zahl(n)}</button>`).join('');
   const sub = $('#zonen-sub'); sub.hidden = !zonenSeite;
-  if (zonenSeite) sub.innerHTML = DRITTEL.map(t => { const n = zonenSeite + ' · ' + t; return `<button type="button" data-z="${esc(n)}" aria-pressed="${bereich === n}">${zonenBild(n)}${esc(t)}${zahl(n)}</button>`; }).join('');
-  $('#bereich-info').innerHTML = bereich ? `Gewählt: <b>${esc(bereich)}</b>. Jetzt Foto machen und auf die Schadstelle tippen.` : (zonenSeite ? 'Welches Drittel der Seite?' : 'Noch kein Bereich gewählt.');
+  if (zonenSeite) sub.innerHTML = teile().map(t => { const n = zonenSeite + ' · ' + t; return `<button type="button" data-z="${esc(n)}" aria-pressed="${bereich === n}">${zonenBild(n)}${esc(t)}${zahl(n)}</button>`; }).join('');
+  $('#bereich-info').innerHTML = bereich ? `Gewählt: <b>${esc(bereich)}</b>. Jetzt Foto machen und auf die Schadstelle tippen.` : (zonenSeite ? (fzArt === 'LKW / Zugmaschine' ? 'Welcher Teil der Seite?' : 'Welches Drittel der Seite?') : 'Noch kein Bereich gewählt.');
 }
 $('#bereich-box').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
   if (b.dataset.t) { zonenSeite = z; bereich = null; } else { bereich = z; if (!z.includes(' · ')) zonenSeite = null; }
