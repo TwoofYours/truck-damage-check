@@ -343,7 +343,11 @@ $('#kz').value = params.get('kennzeichen') || S.kz || ''; $('#pr').value = S.pr 
 const chips = (el, arr, cb) => { el.innerHTML = arr.map(a => `<button type="button" aria-pressed="false">${esc(a)}</button>`).join(''); el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x===b)); cb(b.textContent); }; };
 let nutzbar = null; const fotoSpeicher = new Map();
 // Geführter Ablauf: nach jeder Auswahl zum nächsten Schritt scrollen
-function weiter(ziel){ setTimeout(() => { const el = $(ziel); if (el && !el.closest('[hidden]')) el.scrollIntoView({behavior:'smooth', block:'center'}); }, 150); }
+function weiter(ziel){ setTimeout(() => { const el = $(ziel); if (!el || el.closest('[hidden]')) return;
+  // unter der festen Kopfleiste ausrichten, damit die erste Zeile (z. B. die ersten Kacheln) nicht verdeckt ist
+  const kopf = document.querySelector('header'), h = kopf ? kopf.getBoundingClientRect().height : 0, r = el.getBoundingClientRect();
+  const frei = innerHeight - h - 24, top = r.height < frei ? r.top - h - (frei - r.height) / 2 : r.top - h - 12;
+  scrollTo({top: scrollY + top, behavior: 'smooth'}); }, 150); }
 chips($('#s-art'), ARTEN, v => { art = v; weiter('#s-sev'); }); chips($('#s-sev'), STUFEN, v => { stufe = v; weiter('#s-use'); }); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => { nutzbar = v.startsWith('ja'); weiter('#s-add'); });
 function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); store.set('truckdamage.protokoll.v1', S); }
 ['input','change'].forEach(ev => { $('#kz').addEventListener(ev, save); $('#pr').addEventListener(ev, save); }); $('#pr').addEventListener('input', () => { $('#pr').dataset.auto = '0'; });
