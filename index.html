@@ -127,12 +127,12 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <div class="panel" id="acct" style="margin:0 0 18px"></div>
   <h2>Schäden am Fahrzeug dokumentieren</h2>
   <p class="lead">Foto machen oder wählen, auf die Schadstelle tippen, Bauteil und Art wählen, fertig. Das Kennzeichen wird aus dem Foto gelesen, wenn es noch leer ist.</p>
-  <div class="row">
-    <div class="f" style="display:grid;gap:6px;flex:1 1 260px"><label class="f" for="kz" style="flex:none">Kennzeichen</label>
+  <div style="display:grid;gap:14px">
+    <label class="f" style="display:grid;gap:6px">Fahrer / Prüfer<input id="pr" name="search_pruefer" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other"></label>
+    <div class="f" style="display:grid;gap:6px;"><label class="f" for="kz" style="flex:none">Kennzeichen</label>
       <div style="display:flex;gap:8px"><input id="kz" name="search_kfz" type="search" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" autocapitalize="characters" placeholder="eintippen oder fotografieren" style="flex:1">
       <label class="btn file" style="flex:none;white-space:nowrap">Foto<input type="file" id="kz-cam"></label></div>
       <div id="kz-out" class="hint" style="margin:0"></div></div>
-    <label class="f">Fahrer / Prüfer<input id="pr" name="search_pruefer" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other"></label>
   </div>
   <div style="margin-top:12px"><p class="hint" style="margin:0 0 6px">Fahrzeugart</p><div class="chips" id="s-fz"></div></div>
   <div id="known"></div>
