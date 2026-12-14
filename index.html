@@ -73,6 +73,7 @@ button:disabled{opacity:.45;cursor:default}
 .mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .mk{display:flex;flex-direction:column;gap:1px;background:var(--sunk);border-radius:12px;padding:6px 6px 8px;text-decoration:none;color:inherit;font-size:13px;line-height:1.3}
 .mk img,.mk .ph{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--line);margin-bottom:4px}.mk b{font-size:14px}.mk small{color:var(--mute)}
+input[type=search]{-webkit-appearance:none;appearance:none}
 .list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .list li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:8px}
 .list img{width:64px;height:64px;object-fit:cover;background:var(--sunk);border-radius:10px}
@@ -128,10 +129,10 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <p class="lead">Foto machen oder wählen, auf die Schadstelle tippen, Bauteil und Art wählen, fertig. Das Kennzeichen wird aus dem Foto gelesen, wenn es noch leer ist.</p>
   <div class="row">
     <div class="f" style="display:grid;gap:6px;flex:1 1 260px"><label class="f" for="kz" style="flex:none">Kennzeichen</label>
-      <div style="display:flex;gap:8px"><input id="kz" autocomplete="off" autocapitalize="characters" placeholder="eintippen oder fotografieren" style="flex:1">
+      <div style="display:flex;gap:8px"><input id="kz" name="search_kfz" type="search" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" autocapitalize="characters" placeholder="eintippen oder fotografieren" style="flex:1">
       <label class="btn file" style="flex:none;white-space:nowrap">Foto<input type="file" id="kz-cam"></label></div>
       <div id="kz-out" class="hint" style="margin:0"></div></div>
-    <label class="f">Fahrer / Prüfer<input id="pr" autocomplete="name"></label>
+    <label class="f">Fahrer / Prüfer<input id="pr" name="search_pruefer" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other"></label>
   </div>
   <div style="margin-top:12px"><p class="hint" style="margin:0 0 6px">Fahrzeugart</p><div class="chips" id="s-fz"></div></div>
   <div id="known"></div>
@@ -147,7 +148,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <div><p class="hint" style="margin:0 0 6px">Art des Schadens</p><div class="chips" id="s-art"></div></div>
     <div><p class="hint" style="margin:0 0 6px">Schwere</p><div class="chips" id="s-sev"></div></div>
     <div><p class="hint" style="margin:0 0 6px">Fahrzeug trotz Schaden weiter nutzbar?</p><div class="chips" id="s-use"></div></div>
-    <label class="f">Notiz<input id="s-note" placeholder="z. B. ca. 10 cm, Lack ab"></label>
+    <label class="f">Notiz<input id="s-note" name="search_note" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="z. B. ca. 10 cm, Lack ab"></label>
     <div class="actions" style="margin:0"><button class="pri" id="s-add" type="button">Schaden übernehmen</button><button id="s-cancel" type="button">Abbrechen</button></div>
   </div>
   <h3>Protokoll <span id="s-count"></span></h3>
@@ -167,7 +168,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <p class="lead">Alle gemeldeten Schäden nach Fahrzeug. Aktualisiert sich live, sobald ein Fahrer etwas meldet.</p>
   <div class="row" style="align-items:center">
     <label class="f" style="flex:1 1 180px">Anzeigen<select id="w-filter"><option value="offen">Offen (noch nicht entschieden)</option><option value="aktiv">Alle nicht geschlossenen</option><option value="alle">Alle</option></select></label>
-    <label class="f" style="flex:1 1 180px">Kennzeichen suchen<input id="w-such" placeholder="z. B. MÜ-ND"></label>
+    <label class="f" style="flex:1 1 180px">Kennzeichen suchen<input id="w-such" name="search_w" type="search" autocomplete="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" autocapitalize="characters" placeholder="z. B. MÜ-ND"></label>
   </div>
   <div class="actions"><button id="w-csv" type="button">Export für Monday (CSV)</button></div>
   <div id="w-out"><p class="hint">Bitte oben im Reiter „Schäden“ anmelden.</p></div>
