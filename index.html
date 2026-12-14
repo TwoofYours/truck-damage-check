@@ -122,26 +122,26 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
 <section id="v-schaden">
   <div class="panel" id="acct" style="margin:0 0 18px"></div>
   <h2>Schäden am Fahrzeug dokumentieren</h2>
-  <p class="lead">Foto machen, Mirage erkennt Fahrzeug, Bauteile und Kennzeichen. Auf die Schadstelle tippen, Art wählen, fertig.</p>
+  <p class="lead">Foto machen oder wählen, auf die Schadstelle tippen, Bauteil und Art wählen, fertig. Das Kennzeichen wird aus dem Foto gelesen, wenn es noch leer ist.</p>
   <div class="row">
     <div class="f" style="display:grid;gap:6px;flex:1 1 260px"><label class="f" for="kz" style="flex:none">Kennzeichen</label>
       <div style="display:flex;gap:8px"><input id="kz" autocomplete="off" autocapitalize="characters" placeholder="eintippen oder fotografieren" style="flex:1">
-      <label class="btn file" style="flex:none;white-space:nowrap">Foto<input type="file" accept="image/*" id="kz-cam"></label></div>
+      <label class="btn file" style="flex:none;white-space:nowrap">Foto<input type="file" id="kz-cam"></label></div>
       <div id="kz-out" class="hint" style="margin:0"></div></div>
     <label class="f">Fahrer / Prüfer<input id="pr" autocomplete="name"></label>
   </div>
   <div id="known"></div>
   <div class="capture">
     <label class="btn file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="s-cam"></label>
-    <label class="btn file">Bild wählen<input type="file" accept="image/*" id="s-file"></label>
+    <label class="btn file">Bild wählen<input type="file" id="s-file"></label>
     <button id="s-live" type="button">Live-Kamera</button>
   </div>
   <div class="stage" id="s-stage"><div class="empty">Noch kein Foto. Tipp: ganzes Fahrzeug oder Fahrzeugseite aufnehmen.</div></div>
   <p class="hint" id="s-info"></p>
   <div class="panel" id="s-panel" hidden>
-    <div><b>Schaden an: <span id="s-part">–</span></b></div>
-    <div class="chips" id="s-art"></div>
-    <div class="chips" id="s-sev"></div>
+    <div><p class="hint" style="margin:0 0 6px">Welches Bauteil?</p><div class="chips" id="s-bt"></div></div>
+    <div><p class="hint" style="margin:0 0 6px">Art des Schadens</p><div class="chips" id="s-art"></div></div>
+    <div><p class="hint" style="margin:0 0 6px">Schwere</p><div class="chips" id="s-sev"></div></div>
     <div><p class="hint" style="margin:0 0 6px">Fahrzeug trotz Schaden weiter nutzbar?</p><div class="chips" id="s-use"></div></div>
     <label class="f">Notiz<input id="s-note" placeholder="z. B. ca. 10 cm, Lack ab"></label>
     <div class="actions" style="margin:0"><button class="pri" id="s-add" type="button">Schaden übernehmen</button><button id="s-cancel" type="button">Abbrechen</button></div>
@@ -156,7 +156,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <button id="s-json" type="button">JSON kopieren</button>
     <button id="s-new" type="button">Neues Fahrzeug</button>
   </div>
-  <div class="note">Mirage erkennt Fahrzeuge, Bauteile und Schrift, aber <b>keine Schäden selbst</b>: Das Modell wurde nicht auf Dellen oder Kratzer trainiert. Deshalb markieren Sie die Stelle per Tipp. Für eine automatische Schadenserkennung kann später ein darauf trainiertes Modell (z. B. YOLO) an derselben Stelle eingesetzt werden.</div>
+  <div class="note">Eine automatische Schadenserkennung gibt es noch nicht. Sie entsteht aus den Fotos im Reiter „Sammeln“ (trainiertes Modell, z. B. YOLO) und wird dann hier eingebaut. Bis dahin markieren Sie die Stelle per Tipp.</div>
 </section>
 <section id="v-werkstatt" hidden>
   <h2>Werkstatt</h2>
@@ -173,7 +173,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <p class="lead">Foto machen, mit dem Finger einen Rahmen um jeden Schaden ziehen, Art wählen, speichern. Daraus entstehen die Trainingsdaten für die automatische Schadenserkennung. Fotos ohne Schaden sind genauso wichtig.</p>
   <div class="capture">
     <label class="btn file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="c-cam"></label>
-    <label class="btn file">Bilder wählen<input type="file" accept="image/*" multiple id="c-file"></label>
+    <label class="btn file">Bilder wählen<input type="file" multiple id="c-file"></label>
     <label class="btn file">ZIP-Datei einlesen<input type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple id="c-zip"></label>
   </div>
   <p class="hint" style="margin-top:-6px">ZIP-Datei: z. B. einen ganzen Google-Drive- oder SharePoint-Ordner herunterladen und hier einlesen, mit allen Unterordnern. Heißt ein Ordner wie eine Schadensart (z. B. „Delle“, „Plane“), wird sie vorgeschlagen.</p>
@@ -258,7 +258,7 @@ function startWorker(){
     };
     worker.onerror = e => rej(new Error(e.message || 'Worker-Fehler'));
     call({cmd:'init'}).then(d => { ready = true; $('#dot').classList.add('on'); $('#prog').style.width='100%'; setTimeout(() => $('#prog').parentElement.style.opacity = 0, 600);
-      $('#stat').textContent = 'Mirage bereit, rechnet lokal'; res(); }, rej);
+      $('#stat').textContent = 'Bereit, rechnet lokal auf dem Gerät'; res(); }, rej);
   });
   readyP.catch(e => { $('#stat').textContent = 'Modell nicht geladen: ' + e.message; });
 }
@@ -336,7 +336,7 @@ const posText = (x,y) => `${y<333?'oben':y<666?'Mitte':'unten'} ${x<333?'links':
 // ---------- UI Fahrzeug ----------
 const ARTEN = ['Delle','Kratzer','Riss','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'], STUFEN = ['leicht','mittel','schwer'];
 let S = store.get('truckdamage.protokoll.v1') || {kz:'', pr:'', schaeden:[]};
-let shot = null, sel = null, art = null, stufe = null;
+let shot = null, sel = null, art = null, stufe = null, bt = null;
 $('#kz').value = params.get('kennzeichen') || S.kz || ''; $('#pr').value = S.pr || '';
 const chips = (el, arr, cb) => { el.innerHTML = arr.map(a => `<button type="button" aria-pressed="false">${esc(a)}</button>`).join(''); el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x===b)); cb(b.textContent); }; };
 let nutzbar = null; const fotoSpeicher = new Map();
@@ -349,34 +349,30 @@ function renderList(){
   $('#s-list').innerHTML = L.map((d,i) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${i+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.gesendet ? ' · <b style="color:var(--ok)">an Werkstatt gesendet</b>' : ''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
 }
 $('#s-list').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; S.schaeden.splice(+b.dataset.del, 1); save(); renderList(); redrawShot(); };
-function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1})); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, shot.objs.map(o => ({bbox:o.bbox, label:o.name, dash:!VEH.test(o.name), color: VEH.test(o.name)?'#3b82f6':'#ffffff'})), marks); c.onclick = tap; }
+function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1})); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, [], marks); c.onclick = tap; }
 function tap(e){
   if (!shot) return; const r = e.currentTarget.getBoundingClientRect();
   const x = Math.round((e.clientX - r.left)/r.width*1000), y = Math.round((e.clientY - r.top)/r.height*1000);
-  sel = {x, y, part: partAt(shot.objs, x, y)}; $('#s-part').textContent = sel.part; $('#s-panel').hidden = false; redrawShot();
+  sel = {x, y, part: null}; if (!$('#s-bt').children.length) chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-panel').hidden = false; redrawShot();
   $('#s-panel').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 $('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redrawShot(); };
 $('#s-add').onclick = () => {
-  if (!sel) return; if (!art) { toast('Bitte Schadensart wählen'); return; }
+  if (!sel) return; if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
-  S.schaeden.push({nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: sel.part, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
-  save(); sel = null; art = stufe = null; nutzbar = null; $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
+  S.schaeden.push({nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
+  save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
   $('#s-panel').hidden = true; renderList(); redrawShot(); toast('Schaden übernommen');
 };
 async function analyseVehicle(src){
   stopLive(); const st = $('#s-stage'); $('#s-panel').hidden = true; sel = null;
-  if (!st.querySelector('canvas.view')) st.innerHTML = '<div class="empty">Bild wird vorbereitet …</div>';
-  busy(st, ready ? 'Mirage analysiert …' : 'Warte auf Bildmodell …');
+  if (src instanceof Blob && src.type && !src.type.startsWith('image/')) { toast('Bitte ein Foto wählen'); return; }
   try {
-    const r = await fahrzeug(src);
-    shot = {id: Date.now(), canvas: r._canvas, objs: r._objs}; fotoSpeicher.set(shot.id, r._canvas);
-    if (r.kennzeichen && !$('#kz').value) { $('#kz').value = r.kennzeichen; save(); }
-    const parts = r.bauteile.map(b => b.name);
-    $('#s-info').textContent = `${r.fahrzeug ? 'Erkannt: ' + r.fahrzeug : 'Kein Fahrzeug sicher erkannt'}${parts.length ? ' · Bauteile: ' + [...new Set(parts)].join(', ') : ''}${r.kennzeichen ? ' · Kennzeichen: ' + r.kennzeichen : ''} · ${r.dauer_ms} ms lokal. Jetzt auf die Schadstelle tippen.`;
-    redrawShot(); lastVehicle = r;
-  } catch (e) { $('#s-info').textContent = 'Analyse fehlgeschlagen: ' + e.message; }
-  busy(st, null);
+    const c = rasterize(await toImage(src), 1600).canvas;
+    shot = {id: Date.now(), canvas: c, objs: []}; fotoSpeicher.set(shot.id, c); lastVehicle = null;
+    $('#s-info').textContent = 'Jetzt auf die Schadstelle tippen.'; redrawShot();
+    if (!$('#kz').value.trim()) c.toBlob(b => b && readPlate(b, true), 'image/jpeg', .92);
+  } catch (e) { $('#s-info').textContent = 'Foto konnte nicht geöffnet werden: ' + e.message; }
 }
 let lastVehicle = null;
 const onPick = (inp, fn) => inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) fn(f); });
@@ -390,27 +386,13 @@ async function startLive(){
   catch { toast('Live-Kamera hier nicht erlaubt. Bitte „Foto aufnehmen“ nutzen.'); return; }
   liveOn = true; $('#s-live').textContent = 'Foto aus Live-Bild';
   const st = $('#s-stage'); st.innerHTML = ''; const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.srcObject = stream; st.append(v); await v.play();
-  const ov = document.createElement('canvas'); ov.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; st.append(ov);
-  const loop = async () => {
-    if (!liveOn) return;
-    if (ready && v.videoWidth) {
-      try { const {result} = await mirage(v, {sections:['objects'], fields:['bbox','score'], max_objects:8}, {maxSide:512});
-        const r = v.getBoundingClientRect(); ov.width = r.width; ov.height = r.height;
-        const s = Math.min(r.width/v.videoWidth, r.height/v.videoHeight), w = v.videoWidth*s, h = v.videoHeight*s, ox = (r.width-w)/2, oy = (r.height-h)/2;
-        const g = ov.getContext('2d'); g.clearRect(0,0,ov.width,ov.height); g.lineWidth = 2; g.font = '600 13px system-ui';
-        for (const o of result.objects || []) { const [a,b,c2,d] = o.bbox; g.strokeStyle = '#3b82f6'; g.strokeRect(ox+a/1000*w, oy+b/1000*h, (c2-a)/1000*w, (d-b)/1000*h); g.fillStyle = '#2563c9'; g.fillRect(ox+a/1000*w, oy+b/1000*h, g.measureText(o.name).width+8, 18); g.fillStyle = '#ffffff'; g.fillText(o.name, ox+a/1000*w+4, oy+b/1000*h+13); }
-      } catch {}
-    }
-    setTimeout(loop, 400);
-  };
-  loop();
 }
 function stopLive(){ if (!liveOn) return; liveOn = false; stream && stream.getTracks().forEach(t => t.stop()); stream = null; $('#s-live').textContent = 'Live-Kamera'; }
 $('#s-live').onclick = startLive;
 
 function protokoll(){ save(); return {modul:'truck-damage-check', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: lastVehicle?.fahrzeug || null,
   schaeden: S.schaeden.map((d,i) => ({nr:i+1, art:d.art, schwere:d.schwere, bauteil:d.bauteil, position:d.position, notiz:d.notiz, zeit:d.zeit, foto:d.foto})),
-  hinweis:'Schadstellen manuell markiert; Fahrzeug, Bauteile und Kennzeichen lokal von Mirage erkannt.'}; }
+  hinweis:'Schadstellen und Bauteile manuell markiert, Kennzeichen lokal per Texterkennung gelesen.'}; }
 function protokollText(){ const p = protokoll(); return [`Schadensprotokoll ${p.kennzeichen || '(ohne Kennzeichen)'} – ${stamp()}`, p.pruefer ? `Prüfer: ${p.pruefer}` : '', ...(p.schaeden.length ? p.schaeden.map(d => `${d.nr}. ${d.art} (${d.schwere}) an ${d.bauteil}, ${d.position}${d.notiz ? ' – ' + d.notiz : ''} [${d.zeit}]`) : ['Keine Schäden erfasst.'])].filter(Boolean).join('\n'); }
 $('#s-txt').onclick = () => copy(protokollText());
 $('#s-json').onclick = () => copy(JSON.stringify(protokoll(), null, 2));
@@ -474,12 +456,12 @@ const PLATE_ANY = /(?:^|[^A-ZÄÖÜ0-9])(?:D\s+)?([A-ZÄÖÜ]{1,3})[\s\-·•:.o
 const PLATE_TIGHT = /(?:^|[^A-ZÄÖÜ0-9])(?:D)?([A-ZÄÖÜ]{1,3})([A-Z]{1,2})(\d{1,4})([EH])?(?![0-9A-Z])/;
 function plateCandidates(lines){
   const out = []; const fix = s => s.toUpperCase().replace(/0(?=[A-Z]*\s*\d)/, 'O');
-  const texts = lines.map(l => l.string); for (let i = 0; i + 1 < lines.length; i++) texts.push(lines[i].string + ' ' + lines[i+1].string); // Kennzeichen in zwei Teilen gelesen
+  const texts = lines.map(l => l.string); for (let i = 0; i + 1 < lines.length; i++) if (lines[i].string.replace(/\s/g, '').length <= 8 && lines[i+1].string.replace(/\s/g, '').length <= 8) texts.push(lines[i].string + ' ' + lines[i+1].string); // Kennzeichen in zwei Teilen gelesen
   for (const t of texts) { const u = t.toUpperCase().replace(/[|]/g, ' ').trim(); const m = u.match(PLATE_ANY) || u.replace(/\s+/g, '').match(PLATE_TIGHT);
     if (m && m[1].length + m[2].length <= 5) { const kz = `${m[1]}-${m[2]} ${m[3]}${m[4] || ''}`; const sc = (lines.find(l => t.includes(l.string)) || {score:.5}).score; out.push({kz, sc}); } }
   return out;
 }
-async function readPlate(file){
+async function readPlate(file, auto = false){
   const out = $('#kz-out'); out.textContent = 'Kennzeichen wird gelesen …';
   try {
     const base = rasterize(await toImage(file), 1600).canvas, votes = new Map();
@@ -490,14 +472,24 @@ async function readPlate(file){
       for (const c of plateCandidates(d.lines)) { const v = votes.get(c.kz) || {kz:c.kz, n:0, sc:0}; v.n++; v.sc = Math.max(v.sc, c.sc); votes.set(c.kz, v); }
       if (i === 0 && [...votes.values()].some(v => v.sc > 0.93)) break; // schon sicher: weitere Durchgänge sparen
     }
+    if (!votes.size) { // Kennzeichen klein im Bild (ganzes Fahrzeug): Ausschnitte in höherer Auflösung lesen
+      const big = rasterize(await toImage(file), 3200).canvas, W = big.width, H = big.height, tw = Math.round(W * .6), th = Math.round(H * .6);
+      const tiles = [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th], [(W - tw) / 2, (H - th) / 2]];
+      for (let i = 0; i < tiles.length && !votes.size; i++) {
+        out.textContent = `Kennzeichen wird gesucht … (Ausschnitt ${i + 1} von ${tiles.length})`;
+        const c = document.createElement('canvas'); c.width = tw; c.height = th; c.getContext('2d').drawImage(big, tiles[i][0], tiles[i][1], tw, th, 0, 0, tw, th);
+        const r = rasterize(c, 1600), d = await ocrCall({cmd:'ocr', rgb:r.rgb, width:r.width, height:r.height}, [r.rgb.buffer]);
+        for (const k of plateCandidates(d.lines)) { const v = votes.get(k.kz) || {kz:k.kz, n:0, sc:0}; v.n++; v.sc = Math.max(v.sc, k.sc); votes.set(k.kz, v); }
+      }
+    }
     const list = [...votes.values()].sort((a, b) => b.n - a.n || b.sc - a.sc);
-    if (!list.length) { out.innerHTML = 'Kein Kennzeichen erkannt. Bitte näher ran, gerade von vorne, oder eintippen.'; return; }
+    if (!list.length || (auto && list[0].sc < 0.85)) { out.innerHTML = auto ? 'Kennzeichen im Schadensfoto nicht sicher lesbar. Bitte eintippen oder mit „Foto“ das Kennzeichen von nah aufnehmen.' : 'Kein Kennzeichen erkannt. Bitte näher ran, gerade von vorne, oder eintippen.'; return; }
     $('#kz').value = list[0].kz; save();
     out.innerHTML = `Erkannt: <b>${esc(list[0].kz)}</b> (${Math.round(list[0].sc * 100)} %)` + (list.length > 1 ? ` · andere Möglichkeiten: ${list.slice(1, 4).map((v, i) => `<button type="button" class="kzalt" data-kz="${esc(v.kz)}" style="min-height:32px;padding:2px 10px;font-size:14px;border-radius:999px">${esc(v.kz)}</button>`).join(' ')}` : '') + ' · bitte kurz prüfen';
     out.querySelectorAll('.kzalt').forEach(b => b.onclick = () => { $('#kz').value = b.dataset.kz; save(); out.innerHTML = `Übernommen: <b>${esc(b.dataset.kz)}</b>`; });
   } catch (e) { out.textContent = 'Lesen fehlgeschlagen: ' + e.message; }
 }
-$('#kz-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readPlate(f); });
+$('#kz-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { if (f.type && !f.type.startsWith('image/')) { toast('Bitte ein Foto wählen'); return; } readPlate(f); } });
 window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => { await readPlate(file); return $('#kz').value; });
 
 // ---------- Sammelmodus: Trainingsdaten ----------
@@ -652,7 +644,7 @@ $('#c-save').onclick = () => saveC(false); $('#c-none').onclick = () => saveC(tr
 $('#c-undo').onclick = () => { if (cur && cur.boxes.length) { cur.boxes.pop(); paintC(); } };
 $('#c-skip').onclick = () => nextC();
 $('#c-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { done = 0; total = 1; loadC(f); } });
-$('#c-file').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) { queue = fs.slice(1); done = 0; total = fs.length; loadC(fs[0]); } });
+$('#c-file').addEventListener('change', e => { const fs = [...e.target.files].filter(f => !f.type || f.type.startsWith('image/')); e.target.value = ''; if (fs.length) { queue = fs.slice(1); done = 0; total = fs.length; loadC(fs[0]); } });
 $('#c-zip').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) startZip(fs); });
 statsC();
 window.TruckDamageCheck && (window.TruckDamageCheck.trainingsdaten = exportC);
