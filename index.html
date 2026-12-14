@@ -1050,7 +1050,7 @@ function leafletLaden(){ return leafletP || (leafletP = new Promise((res, rej) =
 // Karte nur auf Abruf: „Standort auf Karte“ klappt beim jeweiligen Schaden eine kleine Karte auf
 async function karteBeiSchaden(a){ const panel = a.closest('[data-id]'), id = a.dataset.ort, d = wDaten.find(x => x.id === id) || wAlle.find(x => x.id === id); if (!panel || !d) return;
   const alt = panel.querySelector('.karte'); if (alt) { if (alt.__map) alt.__map.remove(); alt.remove(); a.textContent = 'Auf Karte anzeigen'; return; }
-  const el = document.createElement('div'); el.className = 'karte'; a.closest('.ortknoepfe').closest('div[style]').after(el); a.textContent = 'Karte ausblenden';
+  const el = document.createElement('div'); el.className = 'karte'; a.closest('div[style*="display:flex"]').after(el); // unter die Zeile mit Fotos und Text, volle Breite a.textContent = 'Karte ausblenden';
   let L; try { L = await leafletLaden(); } catch { el.innerHTML = '<p class="hint" style="padding:12px">Karte offline nicht verfügbar.</p>'; return; }
   if (!el.isConnected) return; const m = L.map(el, {scrollWheelZoom: false}).setView([d.lat, d.lng], 16); el.__map = m; setTimeout(() => m.invalidateSize(), 50);
   m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
