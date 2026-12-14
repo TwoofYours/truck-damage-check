@@ -237,7 +237,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <p class="hint" id="c-pos" style="font-weight:600;color:var(--ink)"></p>
     <p class="hint" style="margin-bottom:6px">Fahrzeug auf diesem Foto</p>
     <div class="chips" id="c-fz"></div>
-    <p class="hint" style="margin-bottom:6px">Ansicht</p>
+    <p class="hint" style="margin-bottom:6px">Wo am Fahrzeug ist das Foto aufgenommen?</p>
     <div class="chips" id="c-ansicht"></div>
     <p class="hint" style="margin-bottom:6px">Rahmen ziehen: an einer Ecke des Schadens aufsetzen und zur gegenüberliegenden Ecke ziehen. Danach die Art wählen.</p>
     <div class="chips" id="c-art"></div>
@@ -376,7 +376,7 @@ let nutzbar = null; const fotoSpeicher = new Map();
 // Geführter Ablauf: nach jeder Auswahl zum nächsten Schritt scrollen
 // den Schritt hervorheben, den die App gerade erwartet
 function markiere(el){ document.querySelectorAll('.dran').forEach(x => x.classList.remove('dran')); if (!el) return;
-  const box = ['bereich-box', 's-add', 's-stage', 'kz-box', 's-fz', 's-neu-start', 'c-stage', 'c-fz', 'c-art', 'c-teil', 'c-save', 'c-capture'].includes(el.id) ? el : el.id === 'zonen-sub' ? el : el.parentElement; box.classList.add('dran'); }
+  const box = ['bereich-box', 's-add', 's-stage', 'kz-box', 's-fz', 's-neu-start', 'c-stage', 'c-fz', 'c-ansicht', 'c-art', 'c-teil', 'c-save', 'c-capture'].includes(el.id) ? el : el.id === 'zonen-sub' ? el : el.parentElement; box.classList.add('dran'); }
 function weiter(ziel){ markiere(null); setTimeout(() => { const el = $(ziel); if (!el || el.closest('[hidden]')) return; markiere(el);
   // unter der festen Kopfleiste ausrichten, damit die erste Zeile (z. B. die ersten Kacheln) nicht verdeckt ist
   const kopf = document.querySelector('header'), h = kopf ? kopf.getBoundingClientRect().height : 0, r = el.getBoundingClientRect();
@@ -613,13 +613,16 @@ $('#c-new-ok').onclick = () => { const n = $('#c-new-name').value.trim(); if (!n
   KLASSEN.push(n); store.set('truckdamage.klassen.extra', KLASSEN.slice(8)); $('#c-new-name').value = ''; $('#c-new').hidden = true;
   const o = aktBox(); if (o) o.k = KLASSEN.length - 1; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
 let cur = null, queue = [], done = 0, total = 0;
+// Bereich am Fahrzeug je Foto (für ein späteres Modell, das den Bereich vorschlägt); Innenraum = Laderaum
+const C_BEREICHE = ['Front / Stirnwand', 'Linke Seite', 'Rechte Seite', 'Heck', 'Dach', 'Unten', 'Innenraum', 'Detail / unklar'];
+const BEREICH_AUS_ORDNER = [['Innenraum', /innen|laderaum|inside|interior/i], ['Heck', /heck|hinten|rear|back/i], ['Front / Stirnwand', /front|stirn|vorne/i], ['Linke Seite', /links|left/i], ['Rechte Seite', /rechts|right/i], ['Dach', /dach|roof/i], ['Unten', /unten|unterboden|under/i]];
 function chipsC(){ const el = $('#c-art'), a = aktBox();
   el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${!!a && a.k === i}" data-k="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-add="1" style="border-style:dashed">+ Neue Art</button>`;
   const tl = $('#c-teil');
   tl.innerHTML = BAUTEILE.map((k, i) => `<button type="button" aria-pressed="${!!a && a.t === i}" data-t="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-addt="1" style="border-style:dashed">+ Neues Bauteil</button>`;
   tl.onclick = e => { if (e.target.closest('[data-addt]')) { $('#c-newt').hidden = false; $('#c-newt-name').focus(); return; } const b = e.target.closest('[data-t]'); if (b) setzeWert('t', +b.dataset.t); };
-  const an = $('#c-ansicht'); an.innerHTML = ['außen', 'innen'].map(v => `<button type="button" aria-pressed="${!!cur && (cur.innen ? 'innen' : 'außen') === v}" data-an="${v}">${v === 'innen' ? 'Innen (Laderaum)' : 'Außen'}</button>`).join('');
-  an.onclick = e => { const b = e.target.closest('[data-an]'); if (!b || !cur) return; cur.innen = b.dataset.an === 'innen'; chipsC(); };
+  const an = $('#c-ansicht'); an.innerHTML = C_BEREICHE.map(v => `<button type="button" aria-pressed="${!!cur && cur.bereich === v}" data-an="${esc(v)}">${esc(v)}</button>`).join('');
+  an.onclick = e => { const b = e.target.closest('[data-an]'); if (!b || !cur) return; cur.bereich = cur.bereich === b.dataset.an ? null : b.dataset.an; chipsC(); if (cur.bereich) cWeiter(); };
   const fz = $('#c-fz'); fz.innerHTML = FAHRZEUGE.map((k, i) => `<button type="button" aria-pressed="${cur && cur.fz === i}" data-f="${i}">${esc(k)}</button>`).join('');
   fz.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || !cur) return; cur.fz = cur.fz === +b.dataset.f ? null : +b.dataset.f; if (cur.fz != null) { fzLast = cur.fz; store.set('truckdamage.fz.last', fzLast); } chipsC(); if (cur.fz != null) cWeiter(); };
   el.onclick = e => { if (e.target.closest('[data-add]')) { $('#c-new').hidden = false; $('#c-new-name').focus(); return; } const b = e.target.closest('[data-k]'); if (b) setzeWert('k', +b.dataset.k); }; }
@@ -627,6 +630,7 @@ function chipsC(){ const el = $('#c-art'), a = aktBox();
 function cWeiter(erst){ if (!cur) return; const L = lebend(), offen = L.find(b => b.k == null || b.t == null);
   if (offen) { cur.akt = cur.boxes.indexOf(offen); chipsC(); paintC(); }
   const [ziel, text] = cur.fz == null ? ['#c-fz', 'Zuerst wählen: Welches Fahrzeug ist auf dem Foto?']
+    : !cur.bereich ? ['#c-ansicht', 'Wo am Fahrzeug ist das Foto aufgenommen?']
     : !L.length ? ['#c-stage', 'Rahmen um jeden Schaden ziehen: an einer Ecke aufsetzen und zur gegenüberliegenden Ecke ziehen. Ohne Schaden: „Kein Schaden, speichern“.']
     : offen && offen.k == null ? ['#c-art', `Jetzt die Art des Schadens für Rahmen ${cur.akt + 1} wählen.`] : offen ? ['#c-teil', `Jetzt das Bauteil für Rahmen ${cur.akt + 1} wählen.`]
     : erst ? ['#c-stage', 'Vorschlag prüfen: Passen die Rahmen? Rahmen antippen, um ihn zu verschieben oder an den Ecken zu ändern. Dann „Foto speichern“.'] : ['#c-save', 'Fertig? Speichern, oder im Foto einen weiteren Rahmen ziehen.'];
@@ -682,7 +686,7 @@ async function loadC(file){
   let img; try { img = await toImage(file); } catch { toast('Bild nicht lesbar: ' + (file.name || '')); nextC(); return; }
   const r = rasterize(img, 1600);
   cur = {canvas: r.canvas, boxes: [], name: file.name || 'foto.jpg', ordner: file.ordner || ''}; $('#c-edit').hidden = false;
-  const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.vorschlag = hit ? hit[0] : null; cur.akt = null; cur.innen = /innen|innenraum|laderaum|inside|interior/i.test(cur.ordner || '') || (file.vorschlag && file.vorschlag.ansicht === 'innen');
+  const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.vorschlag = hit ? hit[0] : null; cur.akt = null; cur.bereich = (file.vorschlag && file.vorschlag.bereich) || ((BEREICH_AUS_ORDNER.find(([, re]) => re.test(cur.ordner || '')) || [])[0]) || null;
   const fzHit = cur.ordner && FZ_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.fz = fzHit ? fzHit[0] : (fzLast ?? null);
   const v = file.vorschlag;
   if (v) { const W = r.canvas.width, H = r.canvas.height, idx = (list, name, key) => { let i = list.indexOf(name); if (i < 0 && name) { list.push(name); store.set(key, list.slice(key.includes('klassen') ? 8 : BAUTEILE_BASIS.length)); i = list.length - 1; } return i; };
@@ -741,7 +745,7 @@ async function saveC(noDamage){
   if (cur.boxes.some(b => b.t == null)) { toast('Bitte für jeden Rahmen das Bauteil wählen'); cWeiter(); return; }
   if (cur.fz == null) { toast('Bitte wählen: LKW, Trailer, Transporter oder unklar'); cWeiter(); return; }
   const blob = await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
-  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], ansicht: cur.innen ? 'innen' : 'außen', ordner: cur.ordner || '', w: W, h: H, bild: blob,
+  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], bereich: cur.bereich || '', ansicht: cur.bereich === 'Innenraum' ? 'innen' : 'außen', ordner: cur.ordner || '', w: W, h: H, bild: blob,
     boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, t: b.t, teil: BAUTEILE[b.t], cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
   try { await tx('readwrite', st => st.put(rec)); toast(noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
   catch (e) { toast('Speichern nicht möglich: ' + e.message); return; }
@@ -753,7 +757,7 @@ async function galerieC(){ const el = $('#c-fotos'); if (!$('#c-galerie').open) 
   galerieUrls.forEach(u => URL.revokeObjectURL(u)); galerieUrls = [];
   f.sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));
   el.innerHTML = f.length ? f.map(x => { const u = URL.createObjectURL(x.bild); galerieUrls.push(u);
-    return `<div class="mk" data-fid="${esc(x.id)}"><img class="ph" alt="" src="${u}" data-ansehen="1" style="cursor:zoom-in"><b>${x.boxen.length ? x.boxen.length + (x.boxen.length === 1 ? ' Rahmen' : ' Rahmen') : 'kein Schaden'}</b><small>${esc(x.fahrzeug || '')}${x.ansicht === 'innen' ? ' · innen' : ''}</small><small>${esc(x.boxen.map(b => KLASSEN[b.k]).filter(Boolean).join(', '))}</small><button type="button" data-loesch="1" style="min-height:34px;padding:4px 10px;font-size:13px;margin-top:4px">Löschen</button></div>`; }).join('')
+    return `<div class="mk" data-fid="${esc(x.id)}"><img class="ph" alt="" src="${u}" data-ansehen="1" style="cursor:zoom-in"><b>${x.boxen.length ? x.boxen.length + (x.boxen.length === 1 ? ' Rahmen' : ' Rahmen') : 'kein Schaden'}</b><small>${esc(x.fahrzeug || '')}${x.bereich ? ' · ' + esc(x.bereich) : x.ansicht === 'innen' ? ' · innen' : ''}</small><small>${esc(x.boxen.map(b => KLASSEN[b.k]).filter(Boolean).join(', '))}</small><button type="button" data-loesch="1" style="min-height:34px;padding:4px 10px;font-size:13px;margin-top:4px">Löschen</button></div>`; }).join('')
     : '<p class="hint">Noch keine Fotos gespeichert.</p>';
   el.__fotos = f; }
 $('#c-galerie').addEventListener('toggle', galerieC);
@@ -791,7 +795,7 @@ async function exportC(){
     files.push({name:`labels/${x.id}.txt`, data:enc.encode(x.boxen.map(b => [b.k, b.cx, b.cy, b.w, b.h].map((v, i) => i ? v.toFixed(6) : v).join(' ')).join('\n'))}); }
   files.push({name:'data.yaml', data:enc.encode(`# Truck Damage Check – Trainingsdaten (YOLO-Format)\npath: .\ntrain: images\nval: images\nnc: ${KLASSEN.length}\nnames: [${KLASSEN.map(k => `'${k}'`).join(', ')}]\n`)});
   files.push({name:'schaeden.csv', data:enc.encode(['datei;nr;fahrzeug;schadensart;bauteil;cx;cy;breite;hoehe'].concat(f.flatMap(x => x.boxen.map((b, i) => [x.id + '.jpg', i + 1, x.fahrzeug || '', KLASSEN[b.k], b.teil || '', b.cx.toFixed(4), b.cy.toFixed(4), b.w.toFixed(4), b.h.toFixed(4)].map(q).join(';')))).join('\n'))});
-  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;fahrzeug;ansicht;kennzeichen;pruefer;ordner;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.fahrzeug || '', x.ansicht || 'außen', x.kennzeichen, x.pruefer, x.ordner || '', x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
+  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;fahrzeug;bereich;ansicht;kennzeichen;pruefer;ordner;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.fahrzeug || '', x.bereich || '', x.ansicht || 'außen', x.kennzeichen, x.pruefer, x.ordner || '', x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return new File([zip(files)], `Schadensfotos_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${f.length}.zip`, {type:'application/zip'});
 }
