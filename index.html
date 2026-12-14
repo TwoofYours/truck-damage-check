@@ -1047,22 +1047,22 @@ let leafletP = null;
 function leafletLaden(){ return leafletP || (leafletP = new Promise((res, rej) => {
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.append(l);
   const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'; sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error('Karte nicht ladbar')); }; document.head.append(sc); })); }
-let wKarte = null, wMarker = {};
-async function karteZeigen(list){ const el = $('#w-karte'); if (!el) return; let L; try { L = await leafletLaden(); } catch { el.innerHTML = '<p class="hint" style="padding:12px">Karte offline nicht verfügbar.</p>'; return; }
-  if (!document.body.contains(el)) return; if (wKarte) { wKarte.remove(); wKarte = null; }
-  wKarte = L.map(el, {scrollWheelZoom: false}); wKarte.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>'); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(wKarte); wMarker = {};
-  const pkt = list.map(d => { const m = L.circleMarker([d.lat, d.lng], {radius: 9, color: '#fff', weight: 2, fillColor: d.fahrzeug_nutzbar ? '#2563c9' : '#dc2626', fillOpacity: .95}).addTo(wKarte)
-      .bindPopup(`<b>${esc(d.kennzeichen)}</b><br>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}<br>${new Date(d.gemeldet_am).toLocaleString('de-DE')}${d.gps_genauigkeit ? `<br><small>Genauigkeit ca. ${Math.round(d.gps_genauigkeit)} m</small>` : ''}`);
-    m.on('click', () => { const p = document.querySelector(`#w-out [data-id="${d.id}"]`); if (p) { p.classList.add('dran'); setTimeout(() => p.classList.remove('dran'), 2500); } }); wMarker[d.id] = m; return [d.lat, d.lng]; });
-  if (pkt.length === 1) wKarte.setView(pkt[0], 15); else wKarte.fitBounds(pkt, {padding: [24, 24], maxZoom: 15}); }
-$('#w-out').addEventListener('click', e => { const a = e.target.closest('[data-ort]'); if (!a) return; e.preventDefault(); const m = wMarker[a.dataset.ort];
-  if (m && wKarte) { $('#w-karte').scrollIntoView({behavior:'smooth', block:'center'}); wKarte.setView(m.getLatLng(), 17); m.openPopup(); } });
+// Karte nur auf Abruf: „Standort auf Karte“ klappt beim jeweiligen Schaden eine kleine Karte auf
+async function karteBeiSchaden(a){ const panel = a.closest('[data-id]'), id = a.dataset.ort, d = wDaten.find(x => x.id === id) || wAlle.find(x => x.id === id); if (!panel || !d) return;
+  const alt = panel.querySelector('.karte'); if (alt) { if (alt.__map) alt.__map.remove(); alt.remove(); a.textContent = 'Standort auf Karte'; return; }
+  const el = document.createElement('div'); el.className = 'karte'; a.closest('div').parentElement.after(el); a.textContent = 'Karte ausblenden';
+  let L; try { L = await leafletLaden(); } catch { el.innerHTML = '<p class="hint" style="padding:12px">Karte offline nicht verfügbar.</p>'; return; }
+  if (!el.isConnected) return; const m = L.map(el, {scrollWheelZoom: false}).setView([d.lat, d.lng], 16); el.__map = m; setTimeout(() => m.invalidateSize(), 50);
+  m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(m);
+  L.circleMarker([d.lat, d.lng], {radius: 10, color: '#fff', weight: 2, fillColor: d.fahrzeug_nutzbar ? '#2563c9' : '#dc2626', fillOpacity: .95}).addTo(m)
+    .bindPopup(`<b>${esc(d.kennzeichen)}</b><br>${new Date(d.gemeldet_am).toLocaleString('de-DE')}${d.gps_genauigkeit ? `<br><small>Genauigkeit ca. ${Math.round(d.gps_genauigkeit)} m</small>` : ''}<br><a href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" rel="noopener">In Google Maps öffnen</a>`).openPopup(); }
+$('#w-out').addEventListener('click', e => { const a = e.target.closest('[data-ort]'); if (!a) return; e.preventDefault(); karteBeiSchaden(a); });
 function werkstattZeigen(){
   const such = normKz($('#w-such').value), list = wDaten.filter(d => !such || d.kennzeichen.includes(such)), out = $('#w-out');
   if (!list.length) { out.innerHTML = '<p class="hint">Keine Schäden in dieser Ansicht.</p>'; return; }
-  const mitOrt = list.filter(d => d.lat != null && d.lng != null);
   const gruppen = {}; list.forEach(d => (gruppen[d.kennzeichen] = gruppen[d.kennzeichen] || []).push(d));
-  out.innerHTML = (mitOrt.length ? `<div id="w-karte" class="karte"></div><p class="hint" style="margin:4px 0 0">${mitOrt.length} von ${list.length} Meldungen mit Standort. Punkt antippen zeigt die Meldung.</p>` : '') + Object.entries(gruppen).map(([kz, ds]) => `<h3>${esc(kz)} <small class="hint"><select data-fz="${ds[0].fahrzeug_id}" aria-label="Fahrzeugart" style="font:inherit;font-size:14px;min-height:30px;padding:2px 6px;border-radius:8px;width:auto">${['unklar'].concat(FZ_ARTEN).map(t => `<option value="${esc(t)}"${ds[0].fahrzeug_typ === t ? ' selected' : ''}>${t === 'unklar' ? 'Fahrzeugart offen' : esc(t)}</option>`).join('')}</select> · ${ds.length} ${ds.length === 1 ? 'Schaden' : 'Schäden'}${ds.some(d => !d.fahrzeug_nutzbar) ? ' · <b style="color:var(--bad)">nicht nutzbar gemeldet</b>' : ''}</small></h3>
+  out.innerHTML = Object.entries(gruppen).map(([kz, ds]) => `<h3>${esc(kz)} <small class="hint"><select data-fz="${ds[0].fahrzeug_id}" aria-label="Fahrzeugart" style="font:inherit;font-size:14px;min-height:30px;padding:2px 6px;border-radius:8px;width:auto">${['unklar'].concat(FZ_ARTEN).map(t => `<option value="${esc(t)}"${ds[0].fahrzeug_typ === t ? ' selected' : ''}>${t === 'unklar' ? 'Fahrzeugart offen' : esc(t)}</option>`).join('')}</select> · ${ds.length} ${ds.length === 1 ? 'Schaden' : 'Schäden'}${ds.some(d => !d.fahrzeug_nutzbar) ? ' · <b style="color:var(--bad)">nicht nutzbar gemeldet</b>' : ''}</small></h3>
     ${ds.map(d => { const dubs = wAlle.filter(x => x.dublette_von === d.id && x.dublette_status === 'bestaetigt'), fs = wFotos.filter(x => x.schaden_id === d.id || dubs.some(y => y.id === x.schaden_id));
       const orig = d.dublette_status === 'verdacht' && wAlle.find(x => x.id === d.dublette_von), andere = wAlle.filter(x => x.fahrzeug_id === d.fahrzeug_id && x.id !== d.id && x.dublette_status !== 'bestaetigt');
       return `<div class="panel" data-id="${d.id}" style="margin-top:8px">
@@ -1076,7 +1076,6 @@ function werkstattZeigen(){
         <div class="row"><label class="f" style="flex:1 1 160px">Stand<select data-s>${['gemeldet','in_reparatur','repariert','geschlossen'].map(x => `<option value="${x}"${d.status === x ? ' selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
         <label class="f" style="flex:2 1 220px">Notiz Werkstatt<input data-n value="${esc(d.werkstatt_notiz || '')}"></label></div>
         ${!orig && andere.length ? `<label class="f" style="margin-top:6px">Ist eine Dublette von …<select data-dupsel><option value="">nein</option>${andere.map(x => `<option value="${x.id}">${esc(x.art)} · ${esc(x.bauteil || '')}${x.bereich ? ' · ' + esc(x.bereich) : ''} (${new Date(x.gemeldet_am).toLocaleDateString('de-DE')})</option>`).join('')}</select></label>` : ''}</div>`; }).join('')}`).join('');
-  karteZeigen(mitOrt);
 }
 $('#w-out').addEventListener('change', async e => { const sel = e.target.closest('[data-fz]'); if (!sel) return;
   const { error } = await sb.from('fahrzeuge').update({typ: sel.value}).eq('id', sel.dataset.fz); if (error) toast('Fehler: ' + error.message); else { toast('Gespeichert'); werkstattLaden(); } });
