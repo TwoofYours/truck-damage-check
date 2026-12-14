@@ -377,8 +377,7 @@ $('#s-add').onclick = () => {
   S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => { bt = v; weiter('#s-art'); }); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => { art = v; weiter('#s-sev'); }); chips($('#s-sev'), STUFEN, v => { stufe = v; weiter('#s-use'); }); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => { nutzbar = v.startsWith('ja'); weiter('#s-add'); });
   $('#s-panel').hidden = true; $('#bereich-box').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen'); weiter('#s-db');
-  $('#s-info').innerHTML = 'Weiterer Schaden auf <b>diesem</b> Foto? Einfach die nächste Stelle antippen und den Bereich wählen. Für einen Schaden mit eigenem Foto: oben „+ Neuer Schaden“.';
-  bereich = null; zonenSeite = null; zonenZeigen();
+  $('#s-info').innerHTML = `Weiterer Schaden auf <b>diesem</b> Foto? Einfach die nächste Stelle antippen, der Bereich (${esc(bereich)}) bleibt. Für einen Schaden mit eigenem Foto: „+ Neuer Schaden“.`;
 };
 async function analyseVehicle(src){
   stopLive(); const st = $('#s-stage'); $('#s-panel').hidden = true; sel = null;
