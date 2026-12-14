@@ -78,7 +78,7 @@ button:disabled{opacity:.45;cursor:default}
 .zonen button{min-height:44px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;font-size:15px;font-weight:600;line-height:1.25;border-radius:14px;text-align:left}
 .zonen.sub button{padding:10px;font-size:14px}
 .zs{width:100%;height:64px;flex:none;margin-bottom:4px}.zonen.sub .zs{height:44px}
-.zs .fz{fill:#5f5b53}.zs .aus{fill:#dcd9d0}.zs .hl{fill:var(--y)}
+.zs .innen{fill:var(--y);fill-opacity:.3;stroke:var(--y);stroke-width:7;stroke-dasharray:16 9}.zs .fz{fill:#5f5b53}.zs .aus{fill:#dcd9d0}.zs .hl{fill:var(--y)}
 @media (prefers-color-scheme: dark){.zs .fz{fill:#b9b5ab}.zs .aus{fill:#4a4a46}}
 .zonen button small{font-size:12px;color:var(--mute);font-weight:400}.zonen button small.hat{color:var(--bad)}
 .zonen button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y)}
@@ -237,6 +237,8 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <p class="hint" id="c-pos" style="font-weight:600;color:var(--ink)"></p>
     <p class="hint" style="margin-bottom:6px">Fahrzeug auf diesem Foto</p>
     <div class="chips" id="c-fz"></div>
+    <p class="hint" style="margin-bottom:6px">Ansicht</p>
+    <div class="chips" id="c-ansicht"></div>
     <p class="hint" style="margin-bottom:6px">Rahmen ziehen: an einer Ecke des Schadens aufsetzen und zur gegenüberliegenden Ecke ziehen. Danach die Art wählen.</p>
     <div class="chips" id="c-art"></div>
     <p class="hint" style="margin-bottom:6px">Bauteil</p>
@@ -248,6 +250,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   </div>
   <h3>Sammlung auf diesem Gerät</h3>
   <dl class="kv" id="c-stats"></dl>
+  <details id="c-galerie"><summary>Gespeicherte Fotos ansehen und einzeln löschen</summary><div class="mini" id="c-fotos" style="margin:6px 0 14px"></div></details>
   <div class="actions">
     <button class="pri" id="c-export" type="button">Trainingsdaten herunterladen</button>
     <button id="c-share" type="button">Teilen (z. B. nach SharePoint)</button>
@@ -590,7 +593,8 @@ window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => 
 
 // ---------- Sammelmodus: Trainingsdaten ----------
 const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'].concat(store.get('truckdamage.klassen.extra') || []);
-const BAUTEILE = [N_('Reifen / Rad'),N_('Karosserie / Aufbau'),N_('Plane'),N_('Licht / Leuchte'),N_('Scheibe / Glas'),N_('Spiegel'),N_('Stoßstange / Unterfahrschutz'),N_('Ladebordwand'),N_('Tür / Klappe'),N_('Sonstiges')].concat(store.get('truckdamage.bauteile.extra') || []);
+const BAUTEILE_BASIS = [N_('Reifen / Rad'),N_('Karosserie / Aufbau'),N_('Plane'),N_('Licht / Leuchte'),N_('Scheibe / Glas'),N_('Spiegel'),N_('Stoßstange / Unterfahrschutz'),N_('Ladebordwand'),N_('Tür / Klappe'),N_('Boden'),N_('Innenwand / Verkleidung'),N_('Zurrpunkte / Ladungssicherung'),N_('Sonstiges')];
+const BAUTEILE = BAUTEILE_BASIS.concat((store.get('truckdamage.bauteile.extra') || []).filter(x => !BAUTEILE_BASIS.includes(x)));
 const FAHRZEUGE = ['LKW / Zugmaschine','Trailer / Auflieger','Transporter','unklar','Pkw'];
 const FZ_AUS_ORDNER = [[1,/trailer|auflieger|anh[äa]nger|plane|koffer|sattelauf|k[üu]hlauf/i],[0,/lkw|zugmaschine|truck|sattelzug|motorwagen/i],[2,/transporter|sprinter|caddy|van/i]];
 let fzLast = store.get('truckdamage.fz.last');
@@ -603,7 +607,7 @@ const aktBox = () => cur && cur.akt != null && cur.boxes[cur.akt] && !cur.boxes[
 const lebend = () => cur ? cur.boxes.filter(b => !b.weg) : [];
 function setzeWert(feld, i){ const b = aktBox(); if (!b) { toast('Zuerst einen Rahmen im Foto ziehen oder unten in der Liste antippen'); return false; } b[feld] = b[feld] === i ? null : i; chipsC(); paintC(); if (b[feld] != null) cWeiter(); return true; }
 $('#c-newt-ok').onclick = () => { const n = $('#c-newt-name').value.trim(); if (!n) return; if (BAUTEILE.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
-  BAUTEILE.push(n); store.set('truckdamage.bauteile.extra', BAUTEILE.slice(10)); $('#c-newt-name').value = ''; $('#c-newt').hidden = true;
+  BAUTEILE.push(n); store.set('truckdamage.bauteile.extra', BAUTEILE.slice(BAUTEILE_BASIS.length)); $('#c-newt-name').value = ''; $('#c-newt').hidden = true;
   const o = aktBox(); if (o) o.t = BAUTEILE.length - 1; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
 $('#c-new-ok').onclick = () => { const n = $('#c-new-name').value.trim(); if (!n) return; if (KLASSEN.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
   KLASSEN.push(n); store.set('truckdamage.klassen.extra', KLASSEN.slice(8)); $('#c-new-name').value = ''; $('#c-new').hidden = true;
@@ -614,6 +618,8 @@ function chipsC(){ const el = $('#c-art'), a = aktBox();
   const tl = $('#c-teil');
   tl.innerHTML = BAUTEILE.map((k, i) => `<button type="button" aria-pressed="${!!a && a.t === i}" data-t="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-addt="1" style="border-style:dashed">+ Neues Bauteil</button>`;
   tl.onclick = e => { if (e.target.closest('[data-addt]')) { $('#c-newt').hidden = false; $('#c-newt-name').focus(); return; } const b = e.target.closest('[data-t]'); if (b) setzeWert('t', +b.dataset.t); };
+  const an = $('#c-ansicht'); an.innerHTML = ['außen', 'innen'].map(v => `<button type="button" aria-pressed="${!!cur && (cur.innen ? 'innen' : 'außen') === v}" data-an="${v}">${v === 'innen' ? 'Innen (Laderaum)' : 'Außen'}</button>`).join('');
+  an.onclick = e => { const b = e.target.closest('[data-an]'); if (!b || !cur) return; cur.innen = b.dataset.an === 'innen'; chipsC(); };
   const fz = $('#c-fz'); fz.innerHTML = FAHRZEUGE.map((k, i) => `<button type="button" aria-pressed="${cur && cur.fz === i}" data-f="${i}">${esc(k)}</button>`).join('');
   fz.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || !cur) return; cur.fz = cur.fz === +b.dataset.f ? null : +b.dataset.f; if (cur.fz != null) { fzLast = cur.fz; store.set('truckdamage.fz.last', fzLast); } chipsC(); if (cur.fz != null) cWeiter(); };
   el.onclick = e => { if (e.target.closest('[data-add]')) { $('#c-new').hidden = false; $('#c-new-name').focus(); return; } const b = e.target.closest('[data-k]'); if (b) setzeWert('k', +b.dataset.k); }; }
@@ -676,10 +682,10 @@ async function loadC(file){
   let img; try { img = await toImage(file); } catch { toast('Bild nicht lesbar: ' + (file.name || '')); nextC(); return; }
   const r = rasterize(img, 1600);
   cur = {canvas: r.canvas, boxes: [], name: file.name || 'foto.jpg', ordner: file.ordner || ''}; $('#c-edit').hidden = false;
-  const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.vorschlag = hit ? hit[0] : null; cur.akt = null;
+  const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.vorschlag = hit ? hit[0] : null; cur.akt = null; cur.innen = /innen|innenraum|laderaum|inside|interior/i.test(cur.ordner || '') || (file.vorschlag && file.vorschlag.ansicht === 'innen');
   const fzHit = cur.ordner && FZ_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.fz = fzHit ? fzHit[0] : (fzLast ?? null);
   const v = file.vorschlag;
-  if (v) { const W = r.canvas.width, H = r.canvas.height, idx = (list, name, key) => { let i = list.indexOf(name); if (i < 0 && name) { list.push(name); store.set(key, list.slice(key.includes('klassen') ? 8 : 10)); i = list.length - 1; } return i; };
+  if (v) { const W = r.canvas.width, H = r.canvas.height, idx = (list, name, key) => { let i = list.indexOf(name); if (i < 0 && name) { list.push(name); store.set(key, list.slice(key.includes('klassen') ? 8 : BAUTEILE_BASIS.length)); i = list.length - 1; } return i; };
     cur.boxes = (v.boxes || []).map(([art, tl, [x0, y0, x1, y1]]) => ({x: x0 * W, y: y0 * H, w: (x1 - x0) * W, h: (y1 - y0) * H, k: idx(KLASSEN, art, 'truckdamage.klassen.extra'), t: idx(BAUTEILE, tl, 'truckdamage.bauteile.extra')}));
     const fi = FAHRZEUGE.indexOf(v.fz); if (fi >= 0) cur.fz = fi;
     if (v.kz) { $('#kz').value = v.kz; save(); } else if (loadC.lastOrdner !== cur.ordner) { $('#kz').value = ''; save(); }
@@ -735,13 +741,29 @@ async function saveC(noDamage){
   if (cur.boxes.some(b => b.t == null)) { toast('Bitte für jeden Rahmen das Bauteil wählen'); cWeiter(); return; }
   if (cur.fz == null) { toast('Bitte wählen: LKW, Trailer, Transporter oder unklar'); cWeiter(); return; }
   const blob = await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
-  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], ordner: cur.ordner || '', w: W, h: H, bild: blob,
+  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], ansicht: cur.innen ? 'innen' : 'außen', ordner: cur.ordner || '', w: W, h: H, bild: blob,
     boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, t: b.t, teil: BAUTEILE[b.t], cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
   try { await tx('readwrite', st => st.put(rec)); toast(noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
   catch (e) { toast('Speichern nicht möglich: ' + e.message); return; }
   statsC(); nextC();
 }
-async function statsC(){
+// Gespeicherte Fotos: ansehen (mit Rahmen) und einzeln löschen
+let galerieUrls = [];
+async function galerieC(){ const el = $('#c-fotos'); if (!$('#c-galerie').open) return; let f = []; try { f = await allFotos(); } catch {}
+  galerieUrls.forEach(u => URL.revokeObjectURL(u)); galerieUrls = [];
+  f.sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));
+  el.innerHTML = f.length ? f.map(x => { const u = URL.createObjectURL(x.bild); galerieUrls.push(u);
+    return `<div class="mk" data-fid="${esc(x.id)}"><img class="ph" alt="" src="${u}" data-ansehen="1" style="cursor:zoom-in"><b>${x.boxen.length ? x.boxen.length + (x.boxen.length === 1 ? ' Rahmen' : ' Rahmen') : 'kein Schaden'}</b><small>${esc(x.fahrzeug || '')}${x.ansicht === 'innen' ? ' · innen' : ''}</small><small>${esc(x.boxen.map(b => KLASSEN[b.k]).filter(Boolean).join(', '))}</small><button type="button" data-loesch="1" style="min-height:34px;padding:4px 10px;font-size:13px;margin-top:4px">Löschen</button></div>`; }).join('')
+    : '<p class="hint">Noch keine Fotos gespeichert.</p>';
+  el.__fotos = f; }
+$('#c-galerie').addEventListener('toggle', galerieC);
+$('#c-fotos').addEventListener('click', async e => { const kachel = e.target.closest('[data-fid]'); if (!kachel) return; const id = kachel.dataset.fid, x = ($('#c-fotos').__fotos || []).find(r => r.id === id); if (!x) return;
+  if (e.target.closest('[data-ansehen]')) { zoomAnsicht(e.target.src, x.boxen.map((b, i) => ({x: (b.cx - b.w / 2) * 100, y: (b.cy - b.h / 2) * 100, w: b.w * 100, h: b.h * 100, label: `${i + 1}. ${KLASSEN[b.k] || ''}${b.teil ? ' · ' + b.teil : ''}`}))); return; }
+  const b = e.target.closest('[data-loesch]'); if (!b) return;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; b.style.borderColor = 'var(--bad)'; b.style.color = 'var(--bad)'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Löschen'; b.style.borderColor = b.style.color = ''; } }, 3000); return; }
+  try { await tx('readwrite', st => st.delete(id)); toast('Foto gelöscht'); } catch (err) { toast('Löschen nicht möglich: ' + err.message); }
+  statsC(); });
+async function statsC(){ setTimeout(galerieC, 0);
   let f = []; try { f = await allFotos(); } catch {}
   const per = KLASSEN.map((k, i) => [k, f.reduce((a, x) => a + x.boxen.filter(b => b.k === i).length, 0)]).filter(x => x[1])
     .concat(BAUTEILE.map(k => ['Bauteil: ' + k, f.reduce((a, x) => a + x.boxen.filter(b => b.teil === k).length, 0)]).filter(x => x[1]));
@@ -769,7 +791,7 @@ async function exportC(){
     files.push({name:`labels/${x.id}.txt`, data:enc.encode(x.boxen.map(b => [b.k, b.cx, b.cy, b.w, b.h].map((v, i) => i ? v.toFixed(6) : v).join(' ')).join('\n'))}); }
   files.push({name:'data.yaml', data:enc.encode(`# Truck Damage Check – Trainingsdaten (YOLO-Format)\npath: .\ntrain: images\nval: images\nnc: ${KLASSEN.length}\nnames: [${KLASSEN.map(k => `'${k}'`).join(', ')}]\n`)});
   files.push({name:'schaeden.csv', data:enc.encode(['datei;nr;fahrzeug;schadensart;bauteil;cx;cy;breite;hoehe'].concat(f.flatMap(x => x.boxen.map((b, i) => [x.id + '.jpg', i + 1, x.fahrzeug || '', KLASSEN[b.k], b.teil || '', b.cx.toFixed(4), b.cy.toFixed(4), b.w.toFixed(4), b.h.toFixed(4)].map(q).join(';')))).join('\n'))});
-  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;fahrzeug;kennzeichen;pruefer;ordner;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.fahrzeug || '', x.kennzeichen, x.pruefer, x.ordner || '', x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
+  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;fahrzeug;ansicht;kennzeichen;pruefer;ordner;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.fahrzeug || '', x.ansicht || 'außen', x.kennzeichen, x.pruefer, x.ordner || '', x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return new File([zip(files)], `Schadensfotos_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${f.length}.zip`, {type:'application/zip'});
 }
@@ -899,10 +921,11 @@ function zeigeBekannte(){
 // Sinnbilder: LKW und Trailer aus dem amtlichen Zusatzzeichen 1048-14 (gemeinfrei, § 5 UrhG), Front links;
 // Transporter und Pkw: Material Design Icons (Apache License 2.0, github.com/Templarian/MaterialDesign), Front rechts.
 const ZONEN = {
-  'Trailer / Auflieger': [[N_('Stirnwand'), 'front'], [N_('Linke Seite'), 'seite', 1], [N_('Rechte Seite'), 'seite', 1], [N_('Heck / Türen'), 'heck'], [N_('Dach'), 'dach'], [N_('Unten / Unterfahrschutz'), 'unten']],
+  'Trailer / Auflieger': [[N_('Stirnwand'), 'front'], [N_('Linke Seite'), 'seite', 1], [N_('Rechte Seite'), 'seite', 1], [N_('Heck / Türen'), 'heck'], [N_('Dach'), 'dach'], [N_('Unten / Unterfahrschutz'), 'unten'], [N_('Innenraum'), 'innen', 1]],
   'LKW / Zugmaschine': [[N_('Front'), 'front'], [N_('Linke Seite'), 'seite', 1], [N_('Rechte Seite'), 'seite', 1], [N_('Rückwand Fahrerhaus'), 'rueck'], [N_('Heck / Rahmenende'), 'heck'], [N_('Dach'), 'dach'], [N_('Unten / Rahmen'), 'unten']],
   _: [[N_('Front'), 'front'], [N_('Linke Seite'), 'seite', 1], [N_('Rechte Seite'), 'seite', 1], [N_('Heck'), 'heck'], [N_('Dach'), 'dach'], [N_('Unten'), 'unten']] };
-const teile = () => fzArt === 'LKW / Zugmaschine' ? [N_('Fahrerhaus'), N_('hinter Fahrerhaus')] : [N_('vorne'), N_('Mitte'), N_('hinten')];
+const INNEN = [N_('Boden'), N_('Stirnwand innen'), N_('Linke Wand innen'), N_('Rechte Wand innen'), N_('Decke'), N_('Türen innen')];
+const teile = haupt => haupt === 'Innenraum' ? INNEN : fzArt === 'LKW / Zugmaschine' ? [N_('Fahrerhaus'), N_('hinter Fahrerhaus')] : [N_('vorne'), N_('Mitte'), N_('hinten')];
 N_('offen'); N_('reparieren'); N_('erst mal belassen');
 const SB = {
   zug: "M82.164 176.742a6 6 0 0 1-5.625-3.894l-15.008-40.036A23.9 23.9 0 0 1 60 124.387V77.742a6 6 0 0 1 6.004-6.004h12A27.01 27.01 0 0 0 96 97.195c14.055 4.965 29.48-2.398 34.457-16.453h36.09A27 27 0 0 0 192 98.734c14.91 0 26.996-12.086 26.996-26.996H228c0 19.887-16.113 36-36 36h-60v69.004zM79.5 164.742h31.492l.004-30.008-42.758-5.031a1.205 1.205 0 0 0-1.336 1.063c-.027.183 0 .371.063.554zM105.004 92.742C93.406 92.742 84 83.336 84 71.738c0-11.593 9.406-21.004 21.004-21.004 11.594 0 21 9.411 21 21.004 0 11.598-9.406 21.004-21 21.004M192 92.742c-11.594 0-21.004-9.406-21.004-21.004 0-11.593 9.41-21.004 21.004-21.004 11.605 0 21.004 9.411 21.004 21.004 0 11.598-9.399 21.004-21.004 21.004",
@@ -910,7 +933,7 @@ const SB = {
   van: "M3 7c-1.11 0-2 .89-2 2v8h2a3 3 0 0 0 3 3a3 3 0 0 0 3-3h6a3 3 0 0 0 3 3a3 3 0 0 0 3-3h2v-4c0-1.11-.89-2-2-2l-3-4zm12 1.5h2.5l1.96 2.5H15zm-9 7A1.5 1.5 0 0 1 7.5 17A1.5 1.5 0 0 1 6 18.5A1.5 1.5 0 0 1 4.5 17A1.5 1.5 0 0 1 6 15.5m12 0a1.5 1.5 0 0 1 1.5 1.5a1.5 1.5 0 0 1-1.5 1.5a1.5 1.5 0 0 1-1.5-1.5a1.5 1.5 0 0 1 1.5-1.5",
   pkw: "m16 6l3 4h2c1.11 0 2 .89 2 2v3h-2a3 3 0 0 1-3 3a3 3 0 0 1-3-3H9a3 3 0 0 1-3 3a3 3 0 0 1-3-3H1v-3c0-1.11.89-2 2-2l3-4zm-5.5 1.5H6.75L4.86 10h5.64zm1.5 0V10h5.14l-1.89-2.5zm-6 6A1.5 1.5 0 0 0 4.5 15A1.5 1.5 0 0 0 6 16.5A1.5 1.5 0 0 0 7.5 15A1.5 1.5 0 0 0 6 13.5m12 0a1.5 1.5 0 0 0-1.5 1.5a1.5 1.5 0 0 0 1.5 1.5a1.5 1.5 0 0 0 1.5-1.5a1.5 1.5 0 0 0-1.5-1.5" };
 const ZR = {
-  tr:  {front: [150, 100, 42, 104], heck: [384, 45, 44, 159], dach: [150, 164, 276, 40], unten: [150, 45, 276, 84], seite: [150, 45, 276, 159], t0: [150, 45, 94, 159], t1: [244, 45, 88, 159], t2: [332, 45, 94, 159]},
+  tr:  {innen: [166, 122, 244, 66], front: [150, 100, 42, 104], heck: [384, 45, 44, 159], dach: [150, 164, 276, 40], unten: [150, 45, 276, 84], seite: [150, 45, 276, 159], t0: [150, 45, 94, 159], t1: [244, 45, 88, 159], t2: [332, 45, 94, 159]},
   lkw: {front: [52, 60, 30, 124], rueck: [106, 92, 32, 92], heck: [194, 45, 42, 70], dach: [54, 146, 84, 38], unten: [52, 45, 184, 52], seite: [54, 45, 180, 137], t0: [52, 45, 82, 140], t1: [134, 45, 102, 140]},
   van: {front: [18.6, 6, 6, 14], heck: [0, 6, 5, 14], dach: [0, 5, 20, 5.5], unten: [0, 13.8, 24, 9], seite: [0, 5, 24, 18], t0: [16.4, 5, 7.6, 18], t1: [8.8, 5, 7.6, 18], t2: [0, 5, 8.8, 18]},
   pkw: {front: [18.6, 8, 6, 9], heck: [0, 8, 5, 9], dach: [4, 4, 15, 5], unten: [0, 11.6, 24, 8], seite: [0, 4, 24, 16], t0: [16, 4, 8, 16], t1: [8, 4, 8, 16], t2: [0, 4, 8, 16]} };
@@ -918,7 +941,7 @@ let zid = 0;
 function zonenBild(name){
   const art = fzArt === 'Trailer / Auflieger' ? 'tr' : fzArt === 'LKW / Zugmaschine' ? 'lkw' : fzArt === 'Pkw' ? 'pkw' : 'van';
   const Z = ZONEN[fzArt] || ZONEN._, [haupt, teil] = name.split(' · '), eintrag = Z.find(z => z[0] === haupt), key = eintrag ? eintrag[1] : null;
-  const ti = teile().indexOf(teil), r = key ? ZR[art][key === 'seite' && ti >= 0 ? 't' + ti : key] : null, id = 'zc' + (++zid);
+  const ti = teile(haupt).indexOf(teil), r = key ? ZR[art][key === 'seite' && ti >= 0 ? 't' + ti : key] : null, id = 'zc' + (++zid);
   const links = haupt === 'Linke Seite', rechts = haupt === 'Rechte Seite';
   if (art === 'van' || art === 'pkw') { // Front rechts: linke Seite gespiegelt
     const form = SB[art], m = links ? ' transform="translate(24 0) scale(-1 1)"' : '';
@@ -926,7 +949,7 @@ function zonenBild(name){
   }
   const [x0, x1, form, aus] = art === 'tr' ? [54, 428, SB.aufl, `<path d="${SB.zug}" class="aus"/>`] : [54, 236, SB.zug, ''];
   const tf = rechts ? `matrix(-1 0 0 -1 ${x0 + x1} 210)` : 'matrix(1 0 0 -1 0 210)'; // Front links: rechte Seite gespiegelt
-  return `<svg class="zs" viewBox="${x0} 4 ${x1 - x0} 162" aria-hidden="true"><g transform="${tf}">${aus}<path d="${form}" class="fz"/>${r ? `<clipPath id="${id}"><path d="${form}"/></clipPath><rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="hl" clip-path="url(#${id})"/>` : ''}</g></svg>`;
+  return `<svg class="zs" viewBox="${x0} 4 ${x1 - x0} 162" aria-hidden="true"><g transform="${tf}">${aus}<path d="${form}" class="fz"/>${r && key === 'innen' ? `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="innen"/>` : r ? `<clipPath id="${id}"><path d="${form}"/></clipPath><rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="hl" clip-path="url(#${id})"/>` : ''}</g></svg>`;
 }
 let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null;
 function zonenZeigen(){
@@ -934,9 +957,9 @@ function zonenZeigen(){
   const zahl = pre => { const n = offen.filter(d => d.bereich && (d.bereich === pre || d.bereich.startsWith(pre + ' · '))).length; return n ? `<small class="hat">${esc(t('{n} gemeldet', {n}))}</small>` : '<small>&nbsp;</small>'; };
   $('#zonen').innerHTML = Z.map(([n, , geteilt]) => `<button type="button" data-z="${esc(n)}" data-t="${geteilt ? 1 : ''}" aria-pressed="${zonenSeite === n || (!!bereich && (bereich === n || bereich.startsWith(n + ' · ')))}">${zonenBild(n)}${esc(n)}${zahl(n)}</button>`).join('');
   const sub = $('#zonen-sub'); sub.hidden = !zonenSeite;
-  if (zonenSeite) sub.innerHTML = teile().map(t => { const n = zonenSeite + ' · ' + t; return `<button type="button" data-z="${esc(n)}" aria-pressed="${bereich === n}">${zonenBild(n)}${esc(t)}${zahl(n)}</button>`; }).join('');
+  if (zonenSeite) sub.innerHTML = teile(zonenSeite).map(t => { const n = zonenSeite + ' · ' + t; return `<button type="button" data-z="${esc(n)}" aria-pressed="${bereich === n}">${zonenBild(n)}${esc(t)}${zahl(n)}</button>`; }).join('');
   const schon = bereich && kBekannt ? kBekannt.data.filter(d => d.bereich === bereich).length : 0;
-  $('#bereich-info').innerHTML = bereich ? t('Gewählt: <b>{b}</b>.', {b: esc(tb(bereich))}) + ' ' + (schon ? t(schon === 1 ? 'Dort ist schon ein Schaden gemeldet: <a href="#known">ansehen</a>, bevor Sie ihn doppelt melden.' : 'Dort sind schon {n} Schäden gemeldet: <a href="#known">ansehen</a>, bevor Sie ihn doppelt melden.', {n: schon}) : esc(t('Jetzt im Foto auf die Schadstelle tippen.'))) : esc(t(zonenSeite ? (fzArt === 'LKW / Zugmaschine' ? 'Welcher Teil der Seite?' : 'Welches Drittel der Seite?') : 'Noch kein Bereich gewählt.'));
+  $('#bereich-info').innerHTML = bereich ? t('Gewählt: <b>{b}</b>.', {b: esc(tb(bereich))}) + ' ' + (schon ? t(schon === 1 ? 'Dort ist schon ein Schaden gemeldet: <a href="#known">ansehen</a>, bevor Sie ihn doppelt melden.' : 'Dort sind schon {n} Schäden gemeldet: <a href="#known">ansehen</a>, bevor Sie ihn doppelt melden.', {n: schon}) : esc(t('Jetzt im Foto auf die Schadstelle tippen.'))) : esc(t(zonenSeite ? (zonenSeite === 'Innenraum' ? 'Wo im Innenraum?' : fzArt === 'LKW / Zugmaschine' ? 'Welcher Teil der Seite?' : 'Welches Drittel der Seite?') : 'Noch kein Bereich gewählt.'));
   const ak = $('#bereich-info a[href="#known"]'); if (ak) ak.onclick = e => { e.preventDefault(); $('#known').scrollIntoView({behavior:'smooth'}); };
 }
 $('#bereich-box').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
