@@ -123,42 +123,27 @@ pre{background:var(--plane);padding:12px;font-size:13px;line-height:1.45;margin:
   </div>
   <div class="note">Mirage erkennt Fahrzeuge, Bauteile und Schrift, aber <b>keine Schäden selbst</b>: Das Modell wurde nicht auf Dellen oder Kratzer trainiert. Deshalb markieren Sie die Stelle per Tipp. Für eine automatische Schadenserkennung kann später ein darauf trainiertes Modell (z. B. YOLO) an derselben Stelle eingesetzt werden.</div>
 </section>
-
-<section id="v-dokument" hidden>
-  <h2>Dokument erkennen und abgleichen</h2>
-  <p class="lead">Beleg fotografieren. Die App erkennt die Art (Lieferschein, CMR, Rechnung …), liest Nummern, Daten und Beträge und prüft Ihre Soll-Nummer.</p>
-  <div class="row">
-    <label class="f">Soll-Nummer zum Abgleich<input id="soll" autocomplete="off" placeholder="z. B. LS-2026-48213"></label>
-  </div>
-  <div class="capture">
-    <label class="btn pri file">Dokument fotografieren<input type="file" accept="image/*" capture="environment" id="d-cam"></label>
-    <label class="btn file">Bild wählen<input type="file" accept="image/*" id="d-file"></label>
-  </div>
-  <div class="stage" id="d-stage"><div class="empty">Dokument flach, gerade und gut beleuchtet aufnehmen, möglichst formatfüllend.</div></div>
-  <div id="d-out"></div>
-</section>
-
 <section id="v-schnittstelle" hidden>
   <h2>Als Modul aus anderer Software aufrufen</h2>
   <p class="lead">Das Modul liefert sein Ergebnis als JSON. Kein Server nötig, das Modell läuft im Browser des Geräts.</p>
   <h3>1. Per Link</h3>
   <p>„Protokoll übergeben“ schickt das Ergebnis an die Rücksprung-Adresse (Parameter <code>ergebnis</code>, ohne Fotos).</p>
-  <pre>https://IHRNAME.github.io/truck-damage-check/?kennzeichen=HH-AB-1234&amp;zurueck=https://ihre-app.de/rueckgabe</pre>
+  <pre>https://twoofyours.github.io/truck-damage-check/?kennzeichen=HH-AB-1234&amp;zurueck=https://ihre-app.de/rueckgabe</pre>
   <h3>2. Eingebettet (iframe + postMessage)</h3>
   <pre>const f = document.querySelector('iframe#damage');
 // Foto analysieren: Fahrzeug, Bauteile, Kennzeichen
-f.contentWindow.postMessage({ modul: 'schaden', bild: datei, id: 1 }, '*');
+f.contentWindow.postMessage({ aktion: 'analysieren', bild: datei, id: 1 }, '*');
 window.addEventListener('message', e =&gt; {
-  if (e.data?.typ === 'lkwcheck.ergebnis') console.log(e.data.ergebnis);
+  if (e.data?.typ === 'truckdamage.ergebnis') console.log(e.data.ergebnis);
 });</pre>
-  <p>Das fertige Protokoll aus der Bedienung geht ebenfalls als <code>lkwcheck.ergebnis</code> an die einbettende Seite.</p>
+  <p>Das fertige Protokoll aus der Bedienung geht ebenfalls als <code>truckdamage.ergebnis</code> an die einbettende Seite.</p>
   <h3>3. Direkt im Code</h3>
-  <pre>await LkwCheck.bereit();
-const fz  = await LkwCheck.fahrzeug(fileOderBlob);
-const roh = await LkwCheck.mirage(fileOderBlob, { sections: ['objects','text'] });</pre>
+  <pre>await TruckDamageCheck.bereit();
+const fz  = await TruckDamageCheck.analysieren(fileOderBlob);
+const roh = await TruckDamageCheck.mirage(fileOderBlob, { sections: ['objects','text'] });</pre>
   <h3>Protokoll (Beispiel)</h3>
   <pre>{
-  "modul": "schaden",
+  "modul": "truck-damage-check",
   "kennzeichen": "HH-AB 1234",
   "pruefer": "M. Muster",
   "fahrzeug": "LKW",
@@ -166,7 +151,6 @@ const roh = await LkwCheck.mirage(fileOderBlob, { sections: ['objects','text'] }
                  "position": "unten links im Bild", "notiz": "ca. 10 cm", "zeit": "14.12.2026 13:05",
                  "foto": "data:image/jpeg;base64,…" }]
 }</pre>
-  <div class="note">Mirage erkennt Fahrzeug, Bauteile und Kennzeichen, aber keine Schäden. Für automatische Schadenserkennung wird ein darauf trainiertes Modell (z. B. YOLO, RT-DETR) ergänzt; die Schnittstelle bleibt gleich.</div>
   <div class="note">Offline auf dem iPhone: Seite einmal in Safari öffnen, warten bis „Mirage bereit“, dann Teilen → „Zum Home-Bildschirm“.</div>
 </section>
 </main>
@@ -256,7 +240,7 @@ async function fahrzeug(src){
   const {result, ms, canvas} = await mirage(src, {sections:['scene','objects','text'], fields:['bbox','score'], max_objects:12}, {maxSide:1024});
   const objs = result.objects || [];
   const veh = objs.filter(o => VEH.test(o.name)).sort((a,b)=>area(b)-area(a))[0];
-  return {modul:'schaden', zeitpunkt:new Date().toISOString(), dauer_ms:ms,
+  return {modul:'truck-damage-check', zeitpunkt:new Date().toISOString(), dauer_ms:ms,
     fahrzeug: veh ? veh.name : null,
     bauteile: objs.filter(o => o !== veh).map(o => ({name:o.name, bbox:o.bbox, score:o.score})),
     kennzeichen: plateFrom(result.text), text:(result.text||[]).map(t=>t.string), szene: result.scene || null,
@@ -273,12 +257,12 @@ const posText = (x,y) => `${y<333?'oben':y<666?'Mitte':'unten'} ${x<333?'links':
 
 // ---------- UI Fahrzeug ----------
 const ARTEN = ['Delle','Kratzer','Riss','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'], STUFEN = ['leicht','mittel','schwer'];
-let S = store.get('lkwcheck.schaden.v1') || {kz:'', pr:'', schaeden:[]};
+let S = store.get('truckdamage.protokoll.v1') || {kz:'', pr:'', schaeden:[]};
 let shot = null, sel = null, art = null, stufe = null;
 $('#kz').value = params.get('kennzeichen') || S.kz || ''; $('#pr').value = S.pr || '';
 const chips = (el, arr, cb) => { el.innerHTML = arr.map(a => `<button type="button" aria-pressed="false">${esc(a)}</button>`).join(''); el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x===b)); cb(b.textContent); }; };
 chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v);
-function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); store.set('lkwcheck.schaden.v1', S); }
+function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); store.set('truckdamage.protokoll.v1', S); }
 ['input','change'].forEach(ev => { $('#kz').addEventListener(ev, save); $('#pr').addEventListener(ev, save); });
 function thumb(canvas, x, y){ const c = document.createElement('canvas'), s = 160; c.width = c.height = s; const W = canvas.width, H = canvas.height, side = Math.min(W,H)*.35, cx = x/1000*W, cy = y/1000*H; c.getContext('2d').drawImage(canvas, Math.max(0,Math.min(W-side,cx-side/2)), Math.max(0,Math.min(H-side,cy-side/2)), side, side, 0, 0, s, s); return c.toDataURL('image/jpeg', .7); }
 function renderList(){
@@ -344,7 +328,7 @@ async function startLive(){
 function stopLive(){ if (!liveOn) return; liveOn = false; stream && stream.getTracks().forEach(t => t.stop()); stream = null; $('#s-live').textContent = 'Live-Kamera'; }
 $('#s-live').onclick = startLive;
 
-function protokoll(){ save(); return {modul:'schaden', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: lastVehicle?.fahrzeug || null,
+function protokoll(){ save(); return {modul:'truck-damage-check', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: lastVehicle?.fahrzeug || null,
   schaeden: S.schaeden.map((d,i) => ({nr:i+1, art:d.art, schwere:d.schwere, bauteil:d.bauteil, position:d.position, notiz:d.notiz, zeit:d.zeit, foto:d.foto})),
   hinweis:'Schadstellen manuell markiert; Fahrzeug, Bauteile und Kennzeichen lokal von Mirage erkannt.'}; }
 function protokollText(){ const p = protokoll(); return [`Schadensprotokoll ${p.kennzeichen || '(ohne Kennzeichen)'} – ${stamp()}`, p.pruefer ? `Prüfer: ${p.pruefer}` : '', ...(p.schaeden.length ? p.schaeden.map(d => `${d.nr}. ${d.art} (${d.schwere}) an ${d.bauteil}, ${d.position}${d.notiz ? ' – ' + d.notiz : ''} [${d.zeit}]`) : ['Keine Schäden erfasst.'])].filter(Boolean).join('\n'); }
@@ -355,93 +339,11 @@ $('#s-new').onclick = () => { if (S.schaeden.length && !$('#s-new').dataset.sure
   S = {kz:'', pr:S.pr, schaeden:[]}; $('#kz').value = ''; save(); shot = null; lastVehicle = null; $('#s-info').textContent = ''; $('#s-stage').innerHTML = '<div class="empty">Noch kein Foto.</div>'; renderList(); delete $('#s-new').dataset.sure; $('#s-new').textContent = 'Neues Fahrzeug'; };
 renderList();
 
-// ---------- Logik Dokument ----------
-const TYPES = [
-  {name:'CMR-Frachtbrief', re:[/\bCMR\b/i, /frachtbrief/i, /lettre de voiture/i, /consignment note/i, /exp[ée]diteur/i, /frachtf[üu]hrer|transporteur|carrier/i, /internationaler/i]},
-  {name:'Lieferschein', re:[/lieferschein/i, /delivery note/i, /packing slip/i, /warenempf[äa]nger/i, /empfang(s)?best[äa]tig/i, /\bLS[\s-]?Nr/i, /lieferdatum/i]},
-  {name:'Gutschrift', re:[/gutschrift/i, /credit note/i]},
-  {name:'Rechnung', re:[/rechnung(?!sadresse|sanschrift)/i, /invoice/i, /\b(MwSt|USt)/i, /zahlbar|zahlungsziel|f[äa]llig/i, /\bIBAN\b/i, /gesamtbetrag|rechnungsbetrag|nettobetrag|bruttobetrag/i]},
-  {name:'Packliste', re:[/packliste|packing list/i]},
-  {name:'Auftrag / Bestellung', re:[/auftragsbest[äa]tigung|bestellung|purchase order|transportauftrag|frachtauftrag/i]},
-  {name:'Zolldokument', re:[/\bzoll|customs|\bMRN\b|\bT1\b|ausfuhrbegleit/i]},
-  {name:'Wiegeschein', re:[/wiegeschein|w[äa]geschein|weighing/i]}
-];
-function classify(lines){
-  const scores = TYPES.map(t => { let s = 0; lines.forEach((l, i) => t.re.forEach((r, k) => { if (r.test(l)) s += (k === 0 ? 2 : 1) * (i < 4 ? 2 : 1); })); return {name:t.name, s}; });
-  const g = scores.find(x => x.name === 'Gutschrift'), r = scores.find(x => x.name === 'Rechnung'); if (g.s && r.s) r.s = Math.max(0, r.s - g.s);
-  scores.sort((a,b) => b.s - a.s); const sum = scores.reduce((a,b) => a + b.s, 0);
-  return scores[0].s ? {art:scores[0].name, sicherheit:+(scores[0].s/sum).toFixed(2)} : {art:'Unbekannt', sicherheit:0};
-}
-const LABEL = /(rechnungs?[\s-]?(?:nr|nummer|no)|invoice\s*(?:no|number|#)|lieferschein[\s-]?(?:nr|nummer)|ls[\s-]?nr|beleg[\s-]?(?:nr|nummer)|cmr[\s-]?(?:nr|nummer)|auftrags?[\s-]?(?:nr|nummer)|bestell[\s-]?(?:nr|nummer)|kunden[\s-]?(?:nr|nummer)|sendungs?[\s-]?(?:nr|nummer)|referenz|ref\.|nummer|nr\.|no\.)\s*[:.#]?\s*([A-Z0-9][A-Z0-9\-\/\.]{2,})/i;
-function fields(lines){
-  const nummern = [], daten = new Set(), betraege = new Set(), kz = new Set();
-  lines.forEach((l, i) => {
-    let m = l.match(LABEL);
-    if (m && /\d/.test(m[2])) nummern.push({bezeichnung: m[1].replace(/\s+/g,' ').trim(), wert: m[2].replace(/[.\-\/]+$/,'')});
-    else if (/(nr|nummer|no)\.?\s*:?\s*$/i.test(l) && lines[i+1] && /^[A-Z0-9][A-Z0-9\-\/]{2,}$/i.test(lines[i+1].trim()) && /\d/.test(lines[i+1])) nummern.push({bezeichnung: l.replace(/[:\s]+$/,''), wert: lines[i+1].trim()});
-    for (const d of l.matchAll(/\b(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})\b/g)) daten.add(d[0]);
-    for (const b of l.matchAll(/(\d{1,3}(?:[.\s]\d{3})*,\d{2})\s*(€|EUR)?/g)) betraege.add(b[1] + (b[2] ? ' €' : ''));
-    const p = plateFrom([l]); if (p) kz.add(p);
-  });
-  return {nummern, daten:[...daten], betraege:[...betraege], kennzeichen:[...kz]};
-}
-const norm = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
-const loose = s => norm(s).replace(/O/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2');
-function lev(a, b){ const d = Array.from({length:b.length+1}, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j]+1, d[j-1]+1, p + (a[i-1] === b[j-1] ? 0 : 1)); p = t; } } return d[b.length]; }
-function match(soll, lines){
-  if (!soll) return {status:'keine_vorgabe', fundstelle:null};
-  const n = norm(soll), f = loose(soll);
-  for (const l of lines) if (norm(l).includes(n)) return {status:'gefunden', fundstelle:l};
-  for (const l of lines) if (loose(l).includes(f)) return {status:'pruefen', fundstelle:l, grund:'Gleiche Nummer bis auf leicht verwechselbare Zeichen (z. B. O/0, I/1)'};
-  let best = null; const tol = f.length > 9 ? 2 : 1;
-  for (const l of lines) { const L = loose(l); for (let k = Math.max(f.length - 1, 1); k <= f.length + 1; k++) for (let i = 0; i + k <= L.length; i++) { const dd = lev(f, L.slice(i, i + k)); if (dd <= tol && (!best || dd < best.d)) best = {d:dd, l}; } }
-  if (best) return {status:'pruefen', fundstelle:best.l, grund:`Ähnliche Nummer (${best.d} Zeichen abweichend), bitte mit dem Original vergleichen`};
-  return {status:'nicht_gefunden', fundstelle:null};
-}
-async function dokument(src, soll){
-  const {result, ms, canvas} = await mirage(src, {sections:['text'], fields:['bbox','score'], max_text_lines:80}, {maxSide:1600, language:null});
-  const tx = (result.text || []).slice().sort((a,b) => (a.bbox[1]-b.bbox[1]) || (a.bbox[0]-b.bbox[0]));
-  const lines = tx.map(t => t.string);
-  const c = classify(lines), m = match((soll||'').trim(), lines);
-  return {modul:'dokument', dokumentart:c.art, sicherheit:c.sicherheit, soll:(soll||'').trim() || null, abgleich:m, felder:fields(lines), text:lines, dauer_ms:ms, _canvas:canvas, _tx:tx};
-}
-
-// ---------- UI Dokument ----------
-$('#soll').value = params.get('soll') || store.get('lkwcheck.soll') || '';
-$('#soll').addEventListener('input', () => store.set('lkwcheck.soll', $('#soll').value));
-let lastDoc = null, lastSrc = null;
-const VERD = {gefunden:['v-ok','Nummer gefunden'], pruefen:['v-warn','Bitte prüfen'], nicht_gefunden:['v-bad','Nummer nicht gefunden'], keine_vorgabe:['v-none','Keine Soll-Nummer angegeben']};
-async function analyseDoc(src){
-  lastSrc = src; const st = $('#d-stage'); if (!st.querySelector('canvas.view')) st.innerHTML = '<div class="empty">Bild wird vorbereitet …</div>';
-  busy(st, ready ? 'Mirage liest das Dokument …' : 'Warte auf Bildmodell …'); $('#d-out').innerHTML = '';
-  try { const r = await dokument(src, $('#soll').value); lastDoc = r; showDoc(r); }
-  catch (e) { $('#d-out').innerHTML = `<p class="hint">Analyse fehlgeschlagen: ${esc(e.message)}</p>`; }
-  busy(st, null);
-}
-function showDoc(r){
-  draw($('#d-stage'), r._canvas, r._tx.map(t => ({bbox:t.bbox, hit: r.abgleich.fundstelle === t.string, color:'rgba(120,120,110,.55)'})));
-  const [cls, head] = VERD[r.abgleich.status], f = r.felder;
-  const kv = (k, v) => v && v.length ? `<dt>${esc(k)}</dt><dd>${v.map(esc).join('<br>')}</dd>` : '';
-  $('#d-out').innerHTML = `
-    <div class="doctype">${esc(r.dokumentart)}</div>
-    <p class="hint" style="margin:0">${r.sicherheit ? 'Erkannt an Schlüsselwörtern im Text, Sicherheit ' + Math.round(r.sicherheit*100) + ' %' : 'Keine typischen Schlüsselwörter gefunden'} · ${r.text.length} Textzeilen · ${r.dauer_ms} ms lokal</p>
-    <div class="verdict ${cls}"><b>${head}</b>${r.soll ? `<span>Soll: ${esc(r.soll)}</span>` : ''}${r.abgleich.fundstelle ? `<span>Fundstelle: „${esc(r.abgleich.fundstelle)}“</span>` : ''}${r.abgleich.grund ? `<span>${esc(r.abgleich.grund)}</span>` : ''}</div>
-    <h3>Ausgelesene Angaben</h3>
-    <dl class="kv">${kv('Nummern', f.nummern.map(n => n.bezeichnung + ': ' + n.wert))}${kv('Datum', f.daten)}${kv('Beträge', f.betraege)}${kv('Kennzeichen', f.kennzeichen)}${!f.nummern.length && !f.daten.length && !f.betraege.length ? '<dt>–</dt><dd>Keine Felder erkannt</dd>' : ''}</dl>
-    <div class="actions"><button class="pri" id="d-send" type="button">Ergebnis übergeben</button><button id="d-re" type="button">Mit neuer Soll-Nummer prüfen</button><button id="d-json" type="button">JSON kopieren</button></div>
-    <details><summary>Gelesener Text (${r.text.length} Zeilen)</summary><ol class="ocr">${r.text.map(l => `<li${l === r.abgleich.fundstelle ? ' class="hit"' : ''}>${esc(l)}</li>`).join('')}</ol></details>
-    <div class="note">Die Texterkennung von Mirage ist klein und nicht fehlerfrei. Bei „Bitte prüfen“ oder Rot das Original ansehen; schräge, unscharfe oder handschriftliche Belege werden schlechter gelesen.</div>`;
-  $('#d-send').onclick = () => deliver(clean(r));
-  $('#d-json').onclick = () => copy(JSON.stringify(clean(r), null, 2));
-  $('#d-re').onclick = () => { const x = clean(r); x.soll = $('#soll').value.trim() || null; x.abgleich = match(x.soll, r.text); Object.assign(r, x); showDoc(r); $('#soll').focus(); };
-}
 const clean = r => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_')));
-onPick($('#d-cam'), analyseDoc); onPick($('#d-file'), analyseDoc);
-
 // ---------- Übergabe / Schnittstelle ----------
 async function copy(t){ try { await navigator.clipboard.writeText(t); toast('In die Zwischenablage kopiert'); } catch { const a = document.createElement('textarea'); a.className = 'copyarea'; a.value = t; a.readOnly = true; (document.querySelector('section:not([hidden]) .actions') || document.body).after(a); a.select(); toast('Text markiert, bitte kopieren'); } }
 function deliver(obj){
-  const msg = {typ:'lkwcheck.ergebnis', ergebnis:obj}; let sent = false;
+  const msg = {typ:'truckdamage.ergebnis', ergebnis:obj}; let sent = false;
   try { if (window.parent !== window) { window.parent.postMessage(msg, '*'); sent = true; } } catch {}
   try { if (window.opener) { window.opener.postMessage(msg, '*'); sent = true; } } catch {}
   const back = params.get('zurueck');
@@ -452,22 +354,19 @@ function deliver(obj){
   if (sent) toast('Ergebnis an die aufrufende App übergeben'); else copy(JSON.stringify(obj, null, 2));
 }
 window.addEventListener('message', async e => {
-  const d = e.data; if (!d || d.modul !== 'schaden' || !d.bild || d.typ === 'lkwcheck.ergebnis') return;
+  const d = e.data; if (!d || !d.bild || d.typ === 'truckdamage.ergebnis') return;
   let out;
-  try {
-    if (d.modul === 'dokument') { const r = await dokument(d.bild, d.soll); out = clean(r); }
-    else if (d.modul === 'schaden') { const r = await fahrzeug(d.bild); out = clean(r); }
-    else return;
-  } catch (err) { out = {modul:d.modul, fehler:String(err.message || err)}; }
-  (e.source || window.parent).postMessage({typ:'lkwcheck.ergebnis', anfrage:d.id ?? null, ergebnis:out}, '*');
+  try { out = clean(await fahrzeug(d.bild)); }
+  catch (err) { out = {modul:'truck-damage-check', fehler:String(err.message || err)}; }
+  (e.source || window.parent).postMessage({typ:'truckdamage.ergebnis', anfrage:d.id ?? null, ergebnis:out}, '*');
 });
-window.LkwCheck = {bereit: () => readyP, mirage: (src, opt) => mirage(src, opt).then(r => r.result), fahrzeug: src => fahrzeug(src).then(clean)};
+window.TruckDamageCheck = {bereit: () => readyP, mirage: (src, opt) => mirage(src, opt).then(r => r.result), analysieren: src => fahrzeug(src).then(clean)};
 
 // ---------- Ansichten ----------
-function route(){ let v = (location.hash || '').slice(1); const m = params.get('modul'); if (!['schaden','schnittstelle'].includes(v)) v = 'schaden';
+function route(){ let v = (location.hash || '').slice(1); if (!['schaden','schnittstelle'].includes(v)) v = 'schaden';
   document.querySelectorAll('main>section').forEach(s => s.hidden = s.id !== 'v-' + v);
-  document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
-  if (v !== 'schaden') stopLive(); }
+  document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current')); if (v !== 'schaden') stopLive(); }
+addEventListener('hashchange', route); route();
 addEventListener('hashchange', route); route();
 
 startWorker();
