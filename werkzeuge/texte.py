@@ -15,7 +15,7 @@ texte.csv: Semikolon getrennt, UTF-8 mit BOM (öffnet sich so direkt in Excel).
 """
 import csv, html.parser, io, json, os, re, sys
 
-SPRACHEN = ['de', 'en', 'pl', 'cs', 'hr', 'sl', 'ro', 'bg', 'uk', 'ru', 'lt', 'es', 'pt', 'fr', 'it', 'da']
+SPRACHEN = ['de', 'en', 'pl', 'cs', 'sk', 'hu', 'hr', 'sl', 'sr', 'bs', 'mk', 'sq', 'el', 'ro', 'bg', 'uk', 'ru', 'lt', 'lv', 'et', 'tr', 'es', 'pt', 'fr', 'it', 'da']
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
