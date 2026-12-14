@@ -70,6 +70,10 @@ button:disabled{opacity:.45;cursor:default}
 .chips button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y);color:var(--ink)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-top:12px;display:grid;gap:12px;box-shadow:var(--sh)}
 .panel[hidden]{display:none}
+.zonen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.zonen.sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.zonen button{min-height:64px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;line-height:1.2;border-radius:12px}
+.zonen button small{font-size:12px;color:var(--mute);font-weight:400}.zonen button small.hat{color:var(--bad)}
+.zonen button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y)}
 .mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .mk{display:flex;flex-direction:column;gap:1px;background:var(--sunk);border-radius:12px;padding:6px 6px 8px;text-decoration:none;color:inherit;font-size:13px;line-height:1.3}
 .mk img,.mk .ph{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--line);margin-bottom:4px}.mk b{font-size:14px}.mk small{color:var(--mute)}
@@ -136,6 +140,11 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   </div>
   <div style="margin-top:12px"><p class="hint" style="margin:0 0 6px">Fahrzeugart</p><div class="chips" id="s-fz"></div></div>
   <div id="known"></div>
+  <div class="panel" id="bereich-box" style="margin-top:12px">
+    <b>Wo ist der Schaden?</b><p class="hint" style="margin:2px 0 10px">Erst die Seite antippen, dann das Foto machen.</p>
+    <div class="zonen" id="zonen"></div><div class="zonen sub" id="zonen-sub" hidden></div>
+    <p class="hint" id="bereich-info" style="margin:10px 0 0"></p>
+  </div>
   <div class="capture">
     <label class="btn file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="s-cam"></label>
     <label class="btn file">Bild wählen<input type="file" id="s-file"></label>
@@ -353,7 +362,7 @@ function kzKey(s){ return String(s || '').toUpperCase().replace(/[^A-ZÄÖÜ0-9]
 function sichtbar(d){ return !d.gesendet && (!d.kz || kzKey(d.kz) === kzKey($('#kz').value)); } // nur Schäden zum eingegebenen Kennzeichen
 function renderList(){
   const L = S.schaeden.map((d, i) => [d, i]).filter(([d]) => sichtbar(d)); $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
-  $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.gesendet ? ' · <b style="color:var(--ok)">an Werkstatt gesendet</b>' : ''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+  $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.gesendet ? ' · <b style="color:var(--ok)">an Werkstatt gesendet</b>' : ''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
 }
 $('#s-list').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; S.schaeden.splice(+b.dataset.del, 1); save(); renderList(); redrawShot(); };
 function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1})); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, [], marks); c.onclick = tap; }
@@ -365,9 +374,9 @@ function tap(e){
 }
 $('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redrawShot(); };
 $('#s-add').onclick = () => {
-  if (!sel) return; if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
+  if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
-  S.schaeden.push({kz: $('#kz').value.trim(), nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
+  S.schaeden.push({kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
   $('#s-panel').hidden = true; renderList(); redrawShot(); toast('Schaden übernommen');
 };
@@ -398,7 +407,7 @@ function stopLive(){ if (!liveOn) return; liveOn = false; stream && stream.getTr
 $('#s-live').onclick = startLive;
 
 function protokoll(){ save(); return {modul:'truck-damage-check', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: fzArt || null,
-  schaeden: S.schaeden.map((d,i) => ({nr:i+1, art:d.art, schwere:d.schwere, bauteil:d.bauteil, position:d.position, notiz:d.notiz, zeit:d.zeit, foto:d.foto})),
+  schaeden: S.schaeden.map((d,i) => ({nr:i+1, bereich:d.bereich || null, art:d.art, schwere:d.schwere, bauteil:d.bauteil, position:d.position, notiz:d.notiz, zeit:d.zeit, foto:d.foto})),
   hinweis:'Schadstellen und Bauteile manuell markiert, Kennzeichen lokal per Texterkennung gelesen.'}; }
 function protokollText(){ const p = protokoll(); return [`Schadensprotokoll ${p.kennzeichen || '(ohne Kennzeichen)'} – ${stamp()}`, p.pruefer ? `Prüfer: ${p.pruefer}` : '', ...(p.schaeden.length ? p.schaeden.map(d => `${d.nr}. ${d.art} (${d.schwere}) an ${d.bauteil}, ${d.position}${d.notiz ? ' – ' + d.notiz : ''} [${d.zeit}]`) : ['Keine Schäden erfasst.'])].filter(Boolean).join('\n'); }
 $('#s-txt').onclick = () => copy(protokollText());
@@ -663,7 +672,7 @@ let user = null, rolle = null;
 const normKz = s => { const k = String(s || '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*-\s*/g, '-').trim(), m = k.match(/^([A-ZÄÖÜ]{1,3})-([A-Z]{1,2}) ?(\d{1,4}[EH]?)$/); return m ? `${m[1]}-${m[2]} ${m[3]}` : k; };
 const FZ_ARTEN = ['LKW / Zugmaschine', 'Trailer / Auflieger', 'Transporter', 'Pkw'];
 let fzArt = S.fz || null, fzDb = null;
-function fzChips(){ chips($('#s-fz'), FZ_ARTEN, v => { fzArt = v; S.fz = v; save(); }); $('#s-fz').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === fzArt)); }
+function fzChips(){ chips($('#s-fz'), FZ_ARTEN, v => { fzArt = v; S.fz = v; save(); bereich = null; zonenSeite = null; zonenZeigen(); zeigeBekannte(); }); $('#s-fz').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === fzArt)); }
 fzChips();
 async function profilLaden(){
   const { data } = sb ? await sb.auth.getSession() : {data:{}}; user = data && data.session ? data.session.user : null; rolle = null;
@@ -707,17 +716,43 @@ async function signierteUrls(pfade){ if (!pfade.length) return {}; const { data 
 let knownT; function kzGeaendert(){ renderList(); redrawShot(); clearTimeout(knownT); knownT = setTimeout(bekannteSchaeden, 400); }
 $('#kz').addEventListener('input', kzGeaendert);
 async function bekannteSchaeden(){
-  const el = $('#known'), kz = normKz($('#kz').value); fzDb = null; if (!sb || !user || kz.length < 4) { el.innerHTML = ''; return; }
+  const el = $('#known'), kz = normKz($('#kz').value); fzDb = null; if (!kBekannt || kBekannt.kz !== kz) { kBekannt = null; bereich = null; zonenSeite = null; zonenZeigen(); } if (!sb || !user || kz.length < 4) { el.innerHTML = ''; return; }
   const fv = (await sb.from('fahrzeuge').select('id, typ').eq('kennzeichen', kz).maybeSingle()).data; fzDb = fv;
   if (fv && fv.typ !== 'unklar' && fzArt !== fv.typ) { fzArt = fv.typ; S.fz = fv.typ; save(); fzChips(); }
   const { data, error } = await sb.from('schaeden_uebersicht').select('*').eq('kennzeichen', kz).neq('status', 'geschlossen').order('gemeldet_am', {ascending:false});
   if (error) { el.innerHTML = ''; return; }
-  if (!data.length) { el.innerHTML = `<p class="hint">Für ${esc(kz)} sind noch keine offenen Schäden gemeldet.</p>`; return; }
+  if (!data.length) { kBekannt = {kz, data, fotos: [], urls: {}}; zeigeBekannte(); zonenZeigen(); return; }
   const fotos = (await sb.from('schaden_fotos').select('schaden_id, pfad').in('schaden_id', data.map(d => d.id))).data || [], urls = await signierteUrls(fotos.map(f => f.pfad));
-  el.innerHTML = `<div class="panel" style="margin-top:12px"><b>Bereits gemeldet an ${esc(kz)} (${data.length})</b><p class="hint" style="margin:2px 0 10px">Ist Ihr Schaden schon dabei? Dann müssen Sie ihn nicht erneut melden.</p>
-    <div class="mini">${data.map(d => { const f = fotos.find(x => x.schaden_id === d.id), u = f && urls[f.pfad];
-      return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener"` : 'div'} class="mk">${u ? `<img alt="" src="${esc(u)}">` : '<span class="ph"></span>'}<b>${esc(d.art)}</b><small>${esc(d.bauteil || '')}</small><small>${new Date(d.gemeldet_am).toLocaleDateString('de-DE')}${d.fahrzeug_nutzbar ? '' : ' · <span style="color:var(--bad)">nicht nutzbar</span>'}</small><small>Werkstatt: ${esc(d.werkstatt_entscheidung === 'belassen' ? 'erst mal belassen' : d.werkstatt_entscheidung)}</small></${u ? 'a' : 'div'}>`; }).join('')}</div></div>`;
+  kBekannt = {kz, data, fotos, urls}; zeigeBekannte(); zonenZeigen();
 }
+function zeigeBekannte(){
+  const el = $('#known'); if (!kBekannt) { el.innerHTML = ''; return; }
+  const {kz, fotos, urls} = kBekannt, data = kBekannt.data.filter(d => !bereich || d.bereich === bereich);
+  if (!kBekannt.data.length) { el.innerHTML = `<p class="hint">Für ${esc(kz)} sind noch keine offenen Schäden gemeldet.</p>`; return; }
+  if (!data.length) { el.innerHTML = `<p class="hint" style="margin-top:12px">Im Bereich ${esc(bereich)} ist an ${esc(kz)} noch nichts gemeldet.</p>`; return; }
+  el.innerHTML = `<div class="panel" style="margin-top:12px"><b>Bereits gemeldet an ${esc(kz)}${bereich ? ' · ' + esc(bereich) : ''} (${data.length})</b>${bereich ? ' <button type="button" id="k-alle" style="min-height:30px;padding:2px 10px;font-size:13px;border-radius:999px">alle zeigen</button>' : ''}<p class="hint" style="margin:2px 0 10px">Ist Ihr Schaden schon dabei? Dann müssen Sie ihn nicht erneut melden.</p>
+    <div class="mini">${data.map(d => { const f = fotos.find(x => x.schaden_id === d.id), u = f && urls[f.pfad];
+      return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener"` : 'div'} class="mk">${u ? `<img alt="" src="${esc(u)}">` : '<span class="ph"></span>'}<b>${esc(d.art)}</b><small>${esc([d.bereich, d.bauteil].filter(Boolean).join(' · '))}</small><small>${new Date(d.gemeldet_am).toLocaleDateString('de-DE')}${d.fahrzeug_nutzbar ? '' : ' · <span style="color:var(--bad)">nicht nutzbar</span>'}</small><small>Werkstatt: ${esc(d.werkstatt_entscheidung === 'belassen' ? 'erst mal belassen' : d.werkstatt_entscheidung)}</small></${u ? 'a' : 'div'}>`; }).join('')}</div></div>`;
+  const ka = $('#k-alle'); if (ka) ka.onclick = () => { bereich = null; zonenZeigen(); zeigeBekannte(); };
+}
+// Bereich am Fahrzeug: Hauptseiten, Seiten in Drittel
+const ZONEN = {
+  'Trailer / Auflieger': [['Stirnwand vorne'], ['Linke Seite', 1], ['Rechte Seite', 1], ['Heck / Türen'], ['Dach'], ['Unten / Unterfahrschutz']],
+  _: [['Front'], ['Linke Seite', 1], ['Rechte Seite', 1], ['Heck'], ['Dach'], ['Unten']] };
+const DRITTEL = ['vorne', 'Mitte', 'hinten'];
+let bereich = null, zonenSeite = null, kBekannt = null;
+function zonenZeigen(){
+  const box = $('#bereich-box'), Z = ZONEN[fzArt] || ZONEN._, offen = (kBekannt && kBekannt.data) || [];
+  const zahl = pre => { const n = offen.filter(d => d.bereich && (d.bereich === pre || d.bereich.startsWith(pre + ' · '))).length; return n ? `<small class="hat">${n} gemeldet</small>` : '<small>&nbsp;</small>'; };
+  $('#zonen').innerHTML = Z.map(([n, geteilt]) => `<button type="button" data-z="${esc(n)}" data-t="${geteilt ? 1 : ''}" aria-pressed="${!!bereich && (bereich === n || bereich.startsWith(n + ' · ') || zonenSeite === n)}">${esc(n)}${zahl(n)}</button>`).join('');
+  const sub = $('#zonen-sub'); sub.hidden = !zonenSeite;
+  if (zonenSeite) sub.innerHTML = DRITTEL.map(t => { const n = zonenSeite + ' · ' + t; return `<button type="button" data-z="${esc(n)}" aria-pressed="${bereich === n}">${esc(t)}${zahl(n)}</button>`; }).join('');
+  $('#bereich-info').innerHTML = bereich ? `Gewählt: <b>${esc(bereich)}</b>. Jetzt Foto machen und auf die Schadstelle tippen.` : (zonenSeite ? 'Welches Drittel der Seite?' : 'Noch kein Bereich gewählt.');
+}
+$('#bereich-box').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
+  if (b.dataset.t) { zonenSeite = z; bereich = null; } else { bereich = z; if (!z.includes(' · ')) zonenSeite = null; }
+  zonenZeigen(); zeigeBekannte(); });
+zonenZeigen();
 // Meldung senden
 async function anWerkstatt(){
   if (!sb) { toast('Keine Verbindung zur Datenbank'); return; }
@@ -731,7 +766,7 @@ async function anWerkstatt(){
     else if (fz.typ === 'unklar') await sb.from('fahrzeuge').update({typ: fzArt}).eq('id', fz.id);
     const hochgeladen = new Map();
     for (const d of offen) {
-      const r = await sb.from('schaeden').insert({fahrzeug_id: fz.id, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}).select('id').single();
+      const r = await sb.from('schaeden').insert({fahrzeug_id: fz.id, bereich: d.bereich || null, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}).select('id').single();
       if (r.error) throw r.error;
       let pfad = hochgeladen.get(d.foto_id);
       if (!pfad) { const c = fotoSpeicher.get(d.foto_id); const blob = c ? await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85)) : await (await fetch(d.foto)).blob();
@@ -767,7 +802,7 @@ function werkstattZeigen(){
     ${ds.map(d => { const fs = wFotos.filter(x => x.schaden_id === d.id);
       return `<div class="panel" data-id="${d.id}" style="margin-top:8px">
         <div style="display:flex;gap:12px;flex-wrap:wrap">${fs.map(x => wUrls[x.pfad] ? `<a href="${esc(wUrls[x.pfad])}" target="_blank" rel="noopener"><img alt="" src="${esc(wUrls[x.pfad])}" style="width:96px;height:96px;object-fit:cover;border-radius:10px"></a>` : '').join('')}
-        <div style="flex:1 1 200px"><b>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}</b> <small class="hint">${esc(d.schwere || '')}</small><br>
+        <div style="flex:1 1 200px"><b>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}</b>${d.bereich ? `<br><small class="hint">${esc(d.bereich)}</small>` : ''} <small class="hint">${esc(d.schwere || '')}</small><br>
         <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')}${wNamen[d.gemeldet_von] ? ' · ' + esc(wNamen[d.gemeldet_von]) : ''} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}</small></div></div>
         <div class="chips">${['reparieren','belassen','offen'].map(e => `<button type="button" data-e="${e}" aria-pressed="${d.werkstatt_entscheidung === e}">${e === 'belassen' ? 'erst mal belassen' : e}</button>`).join('')}</div>
         <div class="row"><label class="f" style="flex:1 1 160px">Stand<select data-s>${['gemeldet','in_reparatur','repariert','geschlossen'].map(x => `<option value="${x}"${d.status === x ? ' selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
@@ -784,8 +819,8 @@ $('#w-filter').onchange = werkstattLaden; $('#w-such').oninput = werkstattZeigen
 $('#w-csv').onclick = async () => { if (!wDaten.length) { toast('Keine Daten'); return; }
   const lang = await sb.storage.from('schadensfotos').createSignedUrls(wFotos.map(x => x.pfad), 7 * 24 * 3600), lu = {}; (lang.data || []).forEach(d => { if (d.signedUrl) lu[d.path] = d.signedUrl; });
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const rows = [['Kennzeichen','Fahrzeugtyp','Schadensart','Bauteil','Schwere','Fahrzeug nutzbar','Werkstatt-Entscheidung','Stand','Gemeldet am','Notiz Fahrer','Notiz Werkstatt','Fotos (Link 7 Tage gültig)']]
-    .concat(wDaten.map(d => [d.kennzeichen, d.fahrzeug_typ, d.art, d.bauteil, d.schwere, d.fahrzeug_nutzbar ? 'ja' : 'nein', d.werkstatt_entscheidung, d.status, new Date(d.gemeldet_am).toLocaleString('de-DE'), d.notiz, d.werkstatt_notiz, wFotos.filter(x => x.schaden_id === d.id).map(x => lu[x.pfad]).filter(Boolean).join(' ')]));
+  const rows = [['Kennzeichen','Fahrzeugtyp','Bereich','Schadensart','Bauteil','Schwere','Fahrzeug nutzbar','Werkstatt-Entscheidung','Stand','Gemeldet am','Notiz Fahrer','Notiz Werkstatt','Fotos (Link 7 Tage gültig)']]
+    .concat(wDaten.map(d => [d.kennzeichen, d.fahrzeug_typ, d.bereich || '', d.art, d.bauteil, d.schwere, d.fahrzeug_nutzbar ? 'ja' : 'nein', d.werkstatt_entscheidung, d.status, new Date(d.gemeldet_am).toLocaleString('de-DE'), d.notiz, d.werkstatt_notiz, wFotos.filter(x => x.schaden_id === d.id).map(x => lu[x.pfad]).filter(Boolean).join(' ')]));
   const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n')], {type:'text/csv'}), u = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = u; a.download = `Schaeden_${new Date().toISOString().slice(0, 10)}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
 profilLaden();
