@@ -486,6 +486,13 @@ function plateCandidates(lines){
     if (m && m[1].length + m[2].length <= 5) { const kz = `${m[1]}-${m[2]} ${m[3]}${m[4] || ''}`; const sc = (lines.find(l => t.includes(l.string)) || {score:.5}).score; out.push({kz, sc}); } }
   return out;
 }
+const VERWECHSEL = {O: 'DQ0', D: 'O0', Q: 'O', M: 'NH', N: 'MH', H: 'NM', U: 'V', V: 'U', E: 'F', F: 'E', P: 'R', R: 'P', C: 'G', G: 'C6', K: 'X', B: '8', I: '1L', L: 'I', S: '5', Z: '2',
+  '0': 'O8', '1': '7I', '7': '1', '8': '6B0', '6': '8G', '5': '6S', '3': '8', '2': 'Z'};
+function aehnlicheKz(kz){ const m = kz.match(/^([A-ZÄÖÜ]{1,3})-([A-Z]{1,2}) (\d{1,4})([EH]?)$/); if (!m) return [];
+  const out = [], teile = [m[1], m[2], m[3]], ok = [/^[A-ZÄÖÜ]{1,3}$/, /^[A-Z]{1,2}$/, /^\d{1,4}$/];
+  [1, 2, 0].forEach(ti => { const t = teile[ti]; [...t].forEach((ch, ci) => [...(VERWECHSEL[ch] || '')].forEach(n => { const neu = t.slice(0, ci) + n + t.slice(ci + 1); if (!ok[ti].test(neu)) return;
+    const tt = teile.slice(); tt[ti] = neu; out.push(`${tt[0]}-${tt[1]} ${tt[2]}${m[4]}`); })); });
+  return out.slice(0, 3); }
 async function readPlate(file, auto = false){
   const out = $('#kz-out'); out.textContent = 'Kennzeichen wird gelesen …';
   try {
@@ -495,7 +502,7 @@ async function readPlate(file, auto = false){
       out.textContent = `Kennzeichen wird gelesen … (Durchgang ${i + 1} von ${vs.length})`;
       const r = rasterize(vs[i], 1600), d = await ocrCall({cmd:'ocr', rgb:r.rgb, width:r.width, height:r.height}, [r.rgb.buffer]);
       for (const c of plateCandidates(d.lines)) { const v = votes.get(c.kz) || {kz:c.kz, n:0, sc:0}; v.n++; v.sc = Math.max(v.sc, c.sc); votes.set(c.kz, v); }
-      if ([...votes.values()].some(v => v.sc > 0.85)) break; // sicher genug: weitere Durchgänge sparen
+      if (i === 0 && [...votes.values()].some(v => v.sc > 0.93)) break; // schon sicher: weitere Durchgänge sparen
     }
     if (!votes.size && !auto) { // Kennzeichen klein im Bild: untere Bildhälfte und Mitte in höherer Auflösung lesen
       const big = rasterize(await toImage(file), 2400).canvas, W = big.width, H = big.height, tw = Math.round(W * .6), th = Math.round(H * .6);
@@ -508,9 +515,11 @@ async function readPlate(file, auto = false){
       }
     }
     const list = [...votes.values()].sort((a, b) => b.n - a.n || b.sc - a.sc);
+    // Nicht ganz sicher? Ähnliche Kennzeichen vorschlagen (typische Lesefehler einzelner Zeichen)
+    if (list.length && list[0].sc < 0.97 && list.length < 4) for (const kz of aehnlicheKz(list[0].kz)) if (list.length < 4 && !list.some(v => v.kz === kz)) list.push({kz, n: 0, sc: 0});
     if (!list.length || (auto && list[0].sc < 0.85)) { out.innerHTML = auto ? 'Kennzeichen im Schadensfoto nicht sicher lesbar. Bitte eintippen oder mit „Foto“ das Kennzeichen von nah aufnehmen.' : 'Kein Kennzeichen erkannt. Bitte näher ran, gerade von vorne, oder eintippen.'; return; }
     $('#kz').value = list[0].kz; save(); kzGeaendert();
-    out.innerHTML = `Erkannt: <b>${esc(list[0].kz)}</b> (${Math.round(list[0].sc * 100)} %)` + (list.length > 1 ? ` · andere Möglichkeiten: ${list.slice(1, 4).map((v, i) => `<button type="button" class="kzalt" data-kz="${esc(v.kz)}" style="min-height:32px;padding:2px 10px;font-size:14px;border-radius:999px">${esc(v.kz)}</button>`).join(' ')}` : '') + ' · bitte kurz prüfen';
+    out.innerHTML = `Erkannt: <b>${esc(list[0].kz)}</b> (${Math.round(list[0].sc * 100)} %)` + (list.length > 1 ? ` · oder vielleicht: ${list.slice(1, 4).map((v, i) => `<button type="button" class="kzalt" data-kz="${esc(v.kz)}" style="min-height:32px;padding:2px 10px;font-size:14px;border-radius:999px">${esc(v.kz)}</button>`).join(' ')}` : '') + ' · bitte kurz prüfen';
     out.querySelectorAll('.kzalt').forEach(b => b.onclick = () => { $('#kz').value = b.dataset.kz; save(); kzGeaendert(); out.innerHTML = `Übernommen: <b>${esc(b.dataset.kz)}</b>`; });
   } catch (e) { out.textContent = 'Lesen fehlgeschlagen: ' + e.message; }
   finally { ocrFreigeben(); }
