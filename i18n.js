@@ -27,7 +27,9 @@
   ];
   // Angeboten werden nur Sprachen, die zu mindestens 75 % übersetzt sind (Deutsch immer)
   const T = window.TEXTE || {}, KEY = 'sprache', ANZ = Object.keys(T).length;
-  const AKTIV = SPRACHEN.filter(([c]) => c === 'de' || (ANZ && Object.values(T).filter(e => e[c]).length / ANZ >= 0.75));
+  // Bezugsgröße: Begriffe, die überhaupt in eine weitere Sprache übersetzt sind (interne, nur englische Begriffe zählen nicht mit)
+  const BASIS = Object.values(T).filter(e => Object.keys(e).some(k => k !== 'en')), NB = BASIS.length;
+  const AKTIV = SPRACHEN.filter(([c]) => c === 'de' || (c === 'en' ? ANZ && Object.values(T).filter(e => e.en).length / ANZ >= 0.75 : NB && BASIS.filter(e => e[c]).length / NB >= 0.75));
   const CODES = AKTIV.map(s => s[0]);
   const gespeichert = () => { try { return localStorage.getItem(KEY) || '' } catch { return '' } };
   const system = () => { for (const l of navigator.languages || [navigator.language || '']) { const c = String(l).toLowerCase().split('-')[0]; if (CODES.includes(c)) return c; } return CODES.includes('en') ? 'en' : 'de'; };
