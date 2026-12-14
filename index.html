@@ -879,7 +879,7 @@ async function fotoHolen(d, fid = d.foto_id){ const c = fotoSpeicher.get(fid); i
 function anWerkstatt(){
   const kz = normKz($('#kz').value), neu = S.schaeden.filter(d => sichtbar(d) && !d.wartet);
   if (!kz) { toast('Bitte Kennzeichen angeben'); weiter('#kz-box'); return; } if (!fzArt) { toast('Bitte Fahrzeugart wählen'); weiter('#s-fz'); return; } if (!neu.length) { toast('Keine neuen Schäden zum Senden'); return; }
-  neu.forEach(d => { d.uid = d.uid || crypto.randomUUID(); d.kz = kz; d.wartet = {kz, typ: fzArt}; }); save(); renderList();
+  neu.forEach(d => { d.uid = d.uid || crypto.randomUUID(); d.kz = kz; d.wartet = {kz, typ: fzArt}; }); save(); fotoBereichLeeren(); renderList();
   if (!sb || !navigator.onLine) toast('Kein Netz: gespeichert, wird automatisch gesendet'); else if (!user) { toast('Gespeichert. Bitte oben anmelden, dann wird gesendet'); $('#acct').scrollIntoView({behavior:'smooth'}); }
   senden(true);
 }
@@ -982,10 +982,19 @@ $('#w-csv').onclick = async () => { if (!wDaten.length) { toast('Keine Daten'); 
 profilLaden();
 
 // ---------- Ansichten ----------
+// Foto-Bereich zurücksetzen (nach dem Senden und für ein neues Fahrzeug); die Fotos selbst bleiben für die Warteschlange gespeichert
+function fotoBereichLeeren(){ stopLive(); shot = null; sel = null; bereich = null; zonenSeite = null; markiere(null);
+  $('#s-stage').innerHTML = '<div class="empty">Noch kein Foto. Tipp: ganzes Fahrzeug oder Fahrzeugseite aufnehmen.</div>'; $('#s-info').textContent = '';
+  $('#bereich-box').hidden = true; $('#s-panel').hidden = true; $('#s-zusatz').hidden = true; zonenZeigen(); gleichKnopf(); }
+// Beim Öffnen der Schadensmeldung (aus dem Portal oder über den Reiter) neu beginnen: Kennzeichen und Fahrzeugart leer.
+// Ausnahme: Es gibt noch erfasste, nicht gesendete Schäden, oder ein aufrufendes Programm gibt das Kennzeichen vor.
+function neuBeginnen(){ if (S.schaeden.some(d => !d.gesendet && !d.wartet) || params.get('kennzeichen')) return;
+  $('#kz').value = ''; fzArt = null; S.fz = null; save(); fzChips(); $('#kz-out').textContent = ''; fotoBereichLeeren(); kzWechsel(); bekannteSchaeden(); renderList(); schaedenFuehren(false); }
+let letzteAnsicht = null;
 function route(){ let v = (location.hash || '').slice(1); if (!['schaden','sammeln','werkstatt','schnittstelle'].includes(v)) v = 'schaden'; if (v === 'werkstatt') werkstattLaden();
+  if (v === 'schaden' && letzteAnsicht !== 'schaden') neuBeginnen(); letzteAnsicht = v;
   document.querySelectorAll('main>section').forEach(s => s.hidden = s.id !== 'v-' + v);
   document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current')); if (v !== 'schaden') stopLive(); }
-addEventListener('hashchange', route); route();
 addEventListener('hashchange', route); route();
 
 startWorker();
