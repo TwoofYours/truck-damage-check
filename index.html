@@ -82,7 +82,7 @@ button:disabled{opacity:.45;cursor:default}
 @media (prefers-color-scheme: dark){.zs .fz{fill:#b9b5ab}.zs .aus{fill:#4a4a46}}
 .zonen button small{font-size:12px;color:var(--mute);font-weight:400}.zonen button small.hat{color:var(--bad)}
 .zonen button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y)}
-.karte a,#w-out a[data-ort]{color:var(--y)}.karte{height:280px;border-radius:14px;border:1px solid var(--line);margin:14px 0 0;background:var(--sunk);z-index:0}
+.karte a{color:var(--y)}.ortknoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.ortknoepfe button{min-height:36px;padding:6px 12px;font-size:14px}.karte{height:280px;border-radius:14px;border:1px solid var(--line);margin:14px 0 0;background:var(--sunk);z-index:0}
 .dub{background:var(--ysoft);border:1px solid var(--y2);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
 .pinbox{position:relative;display:block;overflow:hidden;border-radius:8px;background:var(--line);cursor:zoom-in}
 .pinbox img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1049,15 +1049,15 @@ function leafletLaden(){ return leafletP || (leafletP = new Promise((res, rej) =
   const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'; sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error('Karte nicht ladbar')); }; document.head.append(sc); })); }
 // Karte nur auf Abruf: „Standort auf Karte“ klappt beim jeweiligen Schaden eine kleine Karte auf
 async function karteBeiSchaden(a){ const panel = a.closest('[data-id]'), id = a.dataset.ort, d = wDaten.find(x => x.id === id) || wAlle.find(x => x.id === id); if (!panel || !d) return;
-  const alt = panel.querySelector('.karte'); if (alt) { if (alt.__map) alt.__map.remove(); alt.remove(); a.textContent = 'Standort auf Karte'; return; }
-  const el = document.createElement('div'); el.className = 'karte'; a.closest('div').parentElement.after(el); a.textContent = 'Karte ausblenden';
+  const alt = panel.querySelector('.karte'); if (alt) { if (alt.__map) alt.__map.remove(); alt.remove(); a.textContent = 'Auf Karte anzeigen'; return; }
+  const el = document.createElement('div'); el.className = 'karte'; a.closest('.ortknoepfe').closest('div[style]').after(el); a.textContent = 'Karte ausblenden';
   let L; try { L = await leafletLaden(); } catch { el.innerHTML = '<p class="hint" style="padding:12px">Karte offline nicht verfügbar.</p>'; return; }
   if (!el.isConnected) return; const m = L.map(el, {scrollWheelZoom: false}).setView([d.lat, d.lng], 16); el.__map = m; setTimeout(() => m.invalidateSize(), 50);
   m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(m);
   L.circleMarker([d.lat, d.lng], {radius: 10, color: '#fff', weight: 2, fillColor: d.fahrzeug_nutzbar ? '#2563c9' : '#dc2626', fillOpacity: .95}).addTo(m)
     .bindPopup(`<b>${esc(d.kennzeichen)}</b><br>${new Date(d.gemeldet_am).toLocaleString('de-DE')}${d.gps_genauigkeit ? `<br><small>Genauigkeit ca. ${Math.round(d.gps_genauigkeit)} m</small>` : ''}<br><a href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" rel="noopener">In Google Maps öffnen</a>`).openPopup(); }
-$('#w-out').addEventListener('click', e => { const a = e.target.closest('[data-ort]'); if (!a) return; e.preventDefault(); karteBeiSchaden(a); });
+$('#w-out').addEventListener('click', e => { const k = e.target.closest('[data-kopier]'); if (k) { copy(k.dataset.kopier); return; } const a = e.target.closest('[data-ort]'); if (!a) return; e.preventDefault(); karteBeiSchaden(a); });
 function werkstattZeigen(){
   const such = normKz($('#w-such').value), list = wDaten.filter(d => !such || d.kennzeichen.includes(such)), out = $('#w-out');
   if (!list.length) { out.innerHTML = '<p class="hint">Keine Schäden in dieser Ansicht.</p>'; return; }
@@ -1071,7 +1071,7 @@ function werkstattZeigen(){
           <div class="chips"><button type="button" data-dub="ja" data-von="${orig.id}">Ist Dublette</button><button type="button" data-dub="nein">Ist neuer Schaden</button></div></div>` : ''}
         <div style="display:flex;gap:12px;flex-wrap:wrap">${fs.map(x => wUrls[x.pfad] ? fotoMitPin(wUrls[x.pfad], x.rahmen, '', 'width:96px;height:96px;flex:none') : '').join('')}
         <div style="flex:1 1 200px"><b>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}</b>${d.bereich ? `<br><small class="hint">${esc(d.bereich)}</small>` : ''} <small class="hint">${esc(d.schwere || '')}</small><br>
-        <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')}${wNamen[d.gemeldet_von] ? ' · ' + esc(wNamen[d.gemeldet_von]) : ''} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}${d.lat != null ? ` · <a href="#" data-ort="${d.id}">Standort auf Karte</a>` : ''}</small>${dubs.length ? `<br><small class="hint">+ ${dubs.length} weitere Meldung${dubs.length > 1 ? 'en' : ''} als Dublette angehängt (${dubs.map(x => new Date(x.gemeldet_am).toLocaleDateString('de-DE') + (wNamen[x.gemeldet_von] ? ', ' + esc(wNamen[x.gemeldet_von]) : '')).join('; ')})</small>` : ''}</div></div>
+        <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')}${wNamen[d.gemeldet_von] ? ' · ' + esc(wNamen[d.gemeldet_von]) : ''} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}</small>${d.lat != null ? `<div class="ortknoepfe"><button type="button" data-ort="${d.id}">Auf Karte anzeigen</button><button type="button" data-kopier="${d.lat}, ${d.lng}">Standort kopieren</button></div>` : ''}${dubs.length ? `<br><small class="hint">+ ${dubs.length} weitere Meldung${dubs.length > 1 ? 'en' : ''} als Dublette angehängt (${dubs.map(x => new Date(x.gemeldet_am).toLocaleDateString('de-DE') + (wNamen[x.gemeldet_von] ? ', ' + esc(wNamen[x.gemeldet_von]) : '')).join('; ')})</small>` : ''}</div></div>
         <div class="chips">${['reparieren','belassen','offen'].map(e => `<button type="button" data-e="${e}" aria-pressed="${d.werkstatt_entscheidung === e}">${e === 'belassen' ? 'erst mal belassen' : e}</button>`).join('')}</div>
         <div class="row"><label class="f" style="flex:1 1 160px">Stand<select data-s>${['gemeldet','in_reparatur','repariert','geschlossen'].map(x => `<option value="${x}"${d.status === x ? ' selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
         <label class="f" style="flex:2 1 220px">Notiz Werkstatt<input data-n value="${esc(d.werkstatt_notiz || '')}"></label></div>
