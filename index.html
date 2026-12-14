@@ -155,8 +155,11 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <div class="stage" id="c-stage"><div class="empty">Noch kein Foto. Tipp: aus 1–3 m Abstand, Schaden gut sichtbar, auch mal schräg oder bei schlechtem Licht.</div></div>
   <div id="c-edit" hidden>
     <p class="hint" id="c-pos" style="font-weight:600;color:var(--ink)"></p>
-    <p class="hint">Rahmen ziehen: an einer Ecke des Schadens aufsetzen und zur gegenüberliegenden Ecke ziehen. Danach die Art wählen.</p>
+    <p class="hint" style="margin-bottom:6px">Fahrzeug auf diesem Foto</p>
+    <div class="chips" id="c-fz"></div>
+    <p class="hint" style="margin-bottom:6px">Rahmen ziehen: an einer Ecke des Schadens aufsetzen und zur gegenüberliegenden Ecke ziehen. Danach die Art wählen.</p>
     <div class="chips" id="c-art"></div>
+    <div class="row" id="c-new" hidden style="margin-top:8px"><input id="c-new-name" placeholder="Neue Schadensart, z. B. Unterfahrschutz verbogen" style="flex:1 1 220px"><button type="button" id="c-new-ok">Hinzufügen</button></div>
     <ul class="list" id="c-boxes" style="margin-top:12px"></ul>
     <div class="actions"><button class="pri" id="c-save" type="button">Foto speichern</button><button id="c-none" type="button">Kein Schaden, speichern</button><button id="c-undo" type="button">Letzten Rahmen löschen</button><button id="c-skip" type="button">Verwerfen</button></div>
   </div>
@@ -467,14 +470,22 @@ $('#kz-cam').addEventListener('change', e => { const f = e.target.files[0]; e.ta
 window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => { await readPlate(file); return $('#kz').value; });
 
 // ---------- Sammelmodus: Trainingsdaten ----------
-const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'];
+const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'].concat(store.get('truckdamage.klassen.extra') || []);
+const FAHRZEUGE = ['LKW / Zugmaschine','Trailer / Auflieger','Transporter','unklar'];
+const FZ_AUS_ORDNER = [[1,/trailer|auflieger|anh[äa]nger|plane|koffer|sattelauf|k[üu]hlauf/i],[0,/lkw|zugmaschine|truck|sattelzug|motorwagen/i],[2,/transporter|sprinter|caddy|van/i]];
+let fzLast = store.get('truckdamage.fz.last');
 const db = (() => { let p; return () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('truckdamage-sammlung', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('fotos', {keyPath:'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('fotos', mode), st = t.objectStore('fotos'), out = fn(st); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
 const allFotos = () => tx('readonly', st => st.getAll());
+$('#c-new-ok').onclick = () => { const n = $('#c-new-name').value.trim(); if (!n) return; if (KLASSEN.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
+  KLASSEN.push(n); store.set('truckdamage.klassen.extra', KLASSEN.slice(8)); cls = KLASSEN.length - 1; $('#c-new-name').value = ''; $('#c-new').hidden = true;
+  const open = cur && cur.boxes.find(x => x.k == null); if (open) open.k = cls; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
 let cur = null, cls = null, queue = [], done = 0, total = 0;
-function chipsC(){ const el = $('#c-art'); el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${cls === i}" data-k="${i}">${esc(k)}</button>`).join('');
-  el.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; cls = +b.dataset.k; const open = cur && (cur.boxes.find(x => x.k == null) || cur.boxes[cur.boxes.length - 1]); if (open) open.k = cls; chipsC(); paintC(); }; }
+function chipsC(){ const el = $('#c-art'); el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${cls === i}" data-k="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-add="1" style="border-style:dashed">+ Neue Art</button>`;
+  const fz = $('#c-fz'); fz.innerHTML = FAHRZEUGE.map((k, i) => `<button type="button" aria-pressed="${cur && cur.fz === i}" data-f="${i}">${esc(k)}</button>`).join('');
+  fz.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || !cur) return; cur.fz = +b.dataset.f; fzLast = cur.fz; store.set('truckdamage.fz.last', fzLast); chipsC(); };
+  el.onclick = e => { if (e.target.closest('[data-add]')) { $('#c-new').hidden = false; $('#c-new-name').focus(); return; } const b = e.target.closest('[data-k]'); if (!b) return; cls = +b.dataset.k; const open = cur && (cur.boxes.find(x => x.k == null) || cur.boxes[cur.boxes.length - 1]); if (open) open.k = cls; chipsC(); paintC(); }; }
 function paintC(drag){
   if (!cur) return; const st = $('#c-stage'); let c = st.querySelector('canvas.view');
   if (!c) { st.innerHTML = ''; c = document.createElement('canvas'); c.className = 'view'; c.style.touchAction = 'none'; st.append(c); bindDraw(c); }
@@ -499,6 +510,7 @@ async function loadC(file){
   const r = rasterize(img, 1600);
   cur = {canvas: r.canvas, boxes: [], name: file.name || 'foto.jpg', ordner: file.ordner || ''}; $('#c-edit').hidden = false;
   const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cls = hit ? hit[0] : null; cur.vorschlag = hit ? hit[0] : null;
+  const fzHit = cur.ordner && FZ_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.fz = fzHit ? fzHit[0] : (fzLast ?? null);
   $('#c-pos').textContent = total > 1 ? `Foto ${Math.min(done + 1, total)} von ${total}${cur.ordner ? ' · Ordner: ' + cur.ordner : ''}${hit ? ' · Vorschlag: ' + KLASSEN[hit[0]] : ''}` : (cur.ordner ? 'Ordner: ' + cur.ordner : '');
   chipsC(); paintC();
 }
@@ -541,8 +553,9 @@ async function saveC(noDamage){
   if (!cur) return;
   if (!noDamage && !cur.boxes.length) { toast('Rahmen um den Schaden ziehen oder „Kein Schaden“ wählen'); return; }
   if (cur.boxes.some(b => b.k == null)) { toast('Bitte für jeden Rahmen die Art wählen'); return; }
+  if (cur.fz == null) { toast('Bitte wählen: LKW, Trailer, Transporter oder unklar'); return; }
   const blob = await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
-  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), w: W, h: H, bild: blob,
+  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], ordner: cur.ordner || '', w: W, h: H, bild: blob,
     boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
   try { await tx('readwrite', st => st.put(rec)); toast(noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
   catch (e) { toast('Speichern nicht möglich: ' + e.message); return; }
@@ -551,7 +564,7 @@ async function saveC(noDamage){
 async function statsC(){
   let f = []; try { f = await allFotos(); } catch {}
   const per = KLASSEN.map((k, i) => [k, f.reduce((a, x) => a + x.boxen.filter(b => b.k === i).length, 0)]).filter(x => x[1]);
-  $('#c-stats').innerHTML = `<dt>Fotos</dt><dd>${f.length} (davon ${f.filter(x => !x.boxen.length).length} ohne Schaden)</dd><dt>Markierte Schäden</dt><dd>${f.reduce((a, x) => a + x.boxen.length, 0)}</dd>` + per.map(([k, n]) => `<dt>${esc(k)}</dt><dd>${n}</dd>`).join('');
+  $('#c-stats').innerHTML = `<dt>Fotos</dt><dd>${f.length} (davon ${f.filter(x => !x.boxen.length).length} ohne Schaden)</dd><dt>Markierte Schäden</dt><dd>${f.reduce((a, x) => a + x.boxen.length, 0)}</dd>` + FAHRZEUGE.map(z => [z, f.filter(x => x.fahrzeug === z).length]).filter(x => x[1]).map(([z, n]) => `<dt>${esc(z)}</dt><dd>${n} Fotos</dd>`).join('') + per.map(([k, n]) => `<dt>${esc(k)}</dt><dd>${n}</dd>`).join('');
   return f;
 }
 // ZIP ohne Kompression (Fotos sind schon JPEG)
@@ -574,7 +587,7 @@ async function exportC(){
   for (const x of f) { files.push({name:`images/${x.id}.jpg`, data:new Uint8Array(await x.bild.arrayBuffer())});
     files.push({name:`labels/${x.id}.txt`, data:enc.encode(x.boxen.map(b => [b.k, b.cx, b.cy, b.w, b.h].map((v, i) => i ? v.toFixed(6) : v).join(' ')).join('\n'))}); }
   files.push({name:'data.yaml', data:enc.encode(`# Truck Damage Check – Trainingsdaten (YOLO-Format)\npath: .\ntrain: images\nval: images\nnc: ${KLASSEN.length}\nnames: [${KLASSEN.map(k => `'${k}'`).join(', ')}]\n`)});
-  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;kennzeichen;pruefer;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.kennzeichen, x.pruefer, x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
+  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;fahrzeug;kennzeichen;pruefer;ordner;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.fahrzeug || '', x.kennzeichen, x.pruefer, x.ordner || '', x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return new File([zip(files)], `Schadensfotos_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${f.length}.zip`, {type:'application/zip'});
 }
