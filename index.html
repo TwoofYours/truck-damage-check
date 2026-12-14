@@ -82,6 +82,7 @@ button:disabled{opacity:.45;cursor:default}
 @media (prefers-color-scheme: dark){.zs .fz{fill:#b9b5ab}.zs .aus{fill:#4a4a46}}
 .zonen button small{font-size:12px;color:var(--mute);font-weight:400}.zonen button small.hat{color:var(--bad)}
 .zonen button[aria-pressed=true]{background:var(--ysoft);border-color:var(--y)}
+.karte a,#w-out a[data-ort]{color:var(--y)}.karte{height:280px;border-radius:14px;border:1px solid var(--line);margin:14px 0 0;background:var(--sunk);z-index:0}
 .dub{background:var(--ysoft);border:1px solid var(--y2);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
 .pinbox{position:relative;display:block;overflow:hidden;border-radius:8px;background:var(--line);cursor:zoom-in}
 .pinbox img{width:100%;height:100%;object-fit:cover;display:block}
@@ -90,6 +91,14 @@ button:disabled{opacity:.45;cursor:default}
 .pin.gross{width:36px;height:36px;margin:-18px 0 0 -18px}
 .lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 .lbw{position:relative;display:inline-block;max-width:100%}.lbw img{display:block;max-width:100%;max-height:78vh;border-radius:8px}
+.lb.zoom{padding:12px;gap:10px}.lb.zoom{background:rgba(0,0,0,.94)}.zw{width:100%;height:calc(100svh - 90px);overflow:auto;-webkit-overflow-scrolling:touch;display:flex}
+.zi{position:relative;flex:none;margin:auto}.zi img{display:block;width:100%;height:auto;border-radius:6px;user-select:none;-webkit-user-drag:none}
+.zbox{position:absolute;border:3px solid #3b82f6;background:rgba(59,130,246,.10);border-radius:3px;transition:opacity .15s,background .15s;cursor:pointer}
+.zbox span{position:absolute;left:-3px;bottom:100%;background:#2563c9;color:#fff;font:600 12px/1.3 system-ui,sans-serif;font-style:normal;padding:2px 6px;border-radius:4px 4px 0 0;white-space:nowrap}
+.zbox.weg{border-color:#dc2626;border-style:dashed;background:rgba(220,38,38,.12)}.zbox.weg span{background:#dc2626}
+.zbox:hover,.zbox.durch{background:transparent;border-color:rgba(59,130,246,.35);border-width:1px}.zbox:hover span,.zbox.durch span{opacity:.35}
+.zpin{pointer-events:auto;cursor:pointer;transition:opacity .15s}.zpin:hover,.zpin.durch{opacity:.2}
+.zl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.zl button{min-width:52px}
 .dran{box-shadow:0 0 0 2px var(--y),0 0 0 6px color-mix(in srgb,var(--y) 18%,transparent);border-radius:14px;transition:box-shadow .25s}
 #s-panel div.dran{background:color-mix(in srgb,var(--y) 6%,transparent);padding:8px;margin:-8px}
 .dran>.hint:first-child{color:var(--y);font-weight:600}
@@ -235,7 +244,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <div class="row" id="c-newt" hidden style="margin-top:8px"><input id="c-newt-name" placeholder="Neues Bauteil, z. B. Kotflügel" style="flex:1 1 220px"><button type="button" id="c-newt-ok">Hinzufügen</button></div>
     <div class="row" id="c-new" hidden style="margin-top:8px"><input id="c-new-name" placeholder="Neue Schadensart, z. B. Unterfahrschutz verbogen" style="flex:1 1 220px"><button type="button" id="c-new-ok">Hinzufügen</button></div>
     <ul class="list" id="c-boxes" style="margin-top:12px"></ul>
-    <div class="actions"><button class="pri" id="c-save" type="button">Foto speichern</button><button id="c-none" type="button">Kein Schaden, speichern</button><button id="c-undo" type="button">Letzten Rahmen löschen</button><button id="c-skip" type="button">Verwerfen</button></div>
+    <div class="actions"><button class="pri" id="c-save" type="button">Foto speichern</button><button id="c-none" type="button">Kein Schaden, speichern</button><button id="c-undo" type="button">Letzten Rahmen löschen</button><button id="c-skip" type="button">Verwerfen</button><button id="c-gross" type="button">Bild vergrößern</button></div>
   </div>
   <h3>Sammlung auf diesem Gerät</h3>
   <dl class="kv" id="c-stats"></dl>
@@ -403,17 +412,24 @@ $('#s-cancel').onclick = () => { markiere(null); sel = null; $('#s-panel').hidde
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
-  S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
+  S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), gps: shot.gps || gpsFrisch(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => { bt = v; weiter('#s-art'); }); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => { art = v; weiter('#s-sev'); }); chips($('#s-sev'), STUFEN, v => { stufe = v; weiter('#s-use'); }); chips($('#s-use'), NUTZ, v => { nutzbar = v.startsWith('ja'); weiter('#s-add'); });
   markiere(null); $('#s-panel').hidden = true; $('#bereich-box').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen'); weiter('#s-db');
   $('#s-info').innerHTML = t('Weiterer Schaden auf <b>diesem</b> Foto? Einfach die nächste Stelle antippen, der Bereich ({b}) bleibt. Für einen Schaden mit eigenem Foto: „+ Neuer Schaden: neues Foto“.', {b: esc(tb(bereich))});
 };
+// Standort für die Meldung (GPS des Handys). Ohne Erlaubnis oder Empfang wird ohne Standort gemeldet.
+let letzteGps = null;
+function holeGps(){ return new Promise(res => { if (!navigator.geolocation) return res(null);
+  navigator.geolocation.getCurrentPosition(p => { letzteGps = {lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), gen: Math.round(p.coords.accuracy), zeit: Date.now()}; res(letzteGps); },
+    () => res(null), {enableHighAccuracy: true, timeout: 10000, maximumAge: 120000}); }); }
+const gpsFrisch = () => letzteGps && Date.now() - letzteGps.zeit < 15 * 60000 ? letzteGps : null;
 async function analyseVehicle(src){
   stopLive(); const st = $('#s-stage'); $('#s-panel').hidden = true; sel = null;
   if (src instanceof Blob && src.type && !src.type.startsWith('image/')) { toast('Bitte ein Foto wählen'); return; }
   try {
     const c = rasterize(await toImage(src), 1600).canvas;
     shot = {id: Date.now(), canvas: c, objs: []}; fotoSpeicher.set(shot.id, c); fotoAblegen(shot.id, c); lastVehicle = null;
+    const diesesFoto = shot; holeGps().then(g => { if (g) diesesFoto.gps = g; }); // Standort zum Zeitpunkt der Aufnahme
     // Neues Foto für einen neuen Schaden: war der Bereich schon für einen Schaden vergeben, neu wählen lassen
     // Erst Foto, dann Bereich: bei jedem neuen Schadensfoto den Bereich neu wählen
     bereich = null; zonenSeite = null; zonenZeigen(); zeigeBekannte(); $('#bereich-box').hidden = false;
@@ -575,7 +591,6 @@ window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => 
 // ---------- Sammelmodus: Trainingsdaten ----------
 const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'].concat(store.get('truckdamage.klassen.extra') || []);
 const BAUTEILE = [N_('Reifen / Rad'),N_('Karosserie / Aufbau'),N_('Plane'),N_('Licht / Leuchte'),N_('Scheibe / Glas'),N_('Spiegel'),N_('Stoßstange / Unterfahrschutz'),N_('Ladebordwand'),N_('Tür / Klappe'),N_('Sonstiges')].concat(store.get('truckdamage.bauteile.extra') || []);
-let teil = null;
 const FAHRZEUGE = ['LKW / Zugmaschine','Trailer / Auflieger','Transporter','unklar','Pkw'];
 const FZ_AUS_ORDNER = [[1,/trailer|auflieger|anh[äa]nger|plane|koffer|sattelauf|k[üu]hlauf/i],[0,/lkw|zugmaschine|truck|sattelzug|motorwagen/i],[2,/transporter|sprinter|caddy|van/i]];
 let fzLast = store.get('truckdamage.fz.last');
@@ -583,43 +598,77 @@ const db = (() => { let p; return () => p || (p = new Promise((res, rej) => { co
   r.onupgradeneeded = () => r.result.createObjectStore('fotos', {keyPath:'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('fotos', mode), st = t.objectStore('fotos'), out = fn(st); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
 const allFotos = () => tx('readonly', st => st.getAll());
+// Auswahl gilt immer nur für den aktiven Rahmen (zuletzt gezogen oder in der Liste angetippt); nochmal antippen hebt sie auf
+const aktBox = () => cur && cur.akt != null && cur.boxes[cur.akt] && !cur.boxes[cur.akt].weg ? cur.boxes[cur.akt] : null;
+const lebend = () => cur ? cur.boxes.filter(b => !b.weg) : [];
+function setzeWert(feld, i){ const b = aktBox(); if (!b) { toast('Zuerst einen Rahmen im Foto ziehen oder unten in der Liste antippen'); return false; } b[feld] = b[feld] === i ? null : i; chipsC(); paintC(); if (b[feld] != null) cWeiter(); return true; }
 $('#c-newt-ok').onclick = () => { const n = $('#c-newt-name').value.trim(); if (!n) return; if (BAUTEILE.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
-  BAUTEILE.push(n); store.set('truckdamage.bauteile.extra', BAUTEILE.slice(10)); teil = BAUTEILE.length - 1; $('#c-newt-name').value = ''; $('#c-newt').hidden = true;
-  const o = cur && (cur.boxes.find(x => x.t == null) || cur.boxes[cur.boxes.length - 1]); if (o) o.t = teil; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
+  BAUTEILE.push(n); store.set('truckdamage.bauteile.extra', BAUTEILE.slice(10)); $('#c-newt-name').value = ''; $('#c-newt').hidden = true;
+  const o = aktBox(); if (o) o.t = BAUTEILE.length - 1; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
 $('#c-new-ok').onclick = () => { const n = $('#c-new-name').value.trim(); if (!n) return; if (KLASSEN.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
-  KLASSEN.push(n); store.set('truckdamage.klassen.extra', KLASSEN.slice(8)); cls = KLASSEN.length - 1; $('#c-new-name').value = ''; $('#c-new').hidden = true;
-  const open = cur && cur.boxes.find(x => x.k == null); if (open) open.k = cls; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
-let cur = null, cls = null, queue = [], done = 0, total = 0;
-function chipsC(){ const el = $('#c-art'); el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${cls === i}" data-k="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-add="1" style="border-style:dashed">+ Neue Art</button>`;
-  const tl = $('#c-teil'), openBox = () => cur && (cur.boxes.find(x => x.t == null) || cur.boxes[cur.boxes.length - 1]);
-  tl.innerHTML = BAUTEILE.map((k, i) => `<button type="button" aria-pressed="${teil === i}" data-t="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-addt="1" style="border-style:dashed">+ Neues Bauteil</button>`;
-  tl.onclick = e => { if (e.target.closest('[data-addt]')) { $('#c-newt').hidden = false; $('#c-newt-name').focus(); return; } const b = e.target.closest('[data-t]'); if (!b) return; teil = +b.dataset.t; const o = openBox(); if (o) o.t = teil; chipsC(); paintC(); cWeiter(); };
+  KLASSEN.push(n); store.set('truckdamage.klassen.extra', KLASSEN.slice(8)); $('#c-new-name').value = ''; $('#c-new').hidden = true;
+  const o = aktBox(); if (o) o.k = KLASSEN.length - 1; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
+let cur = null, queue = [], done = 0, total = 0;
+function chipsC(){ const el = $('#c-art'), a = aktBox();
+  el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${!!a && a.k === i}" data-k="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-add="1" style="border-style:dashed">+ Neue Art</button>`;
+  const tl = $('#c-teil');
+  tl.innerHTML = BAUTEILE.map((k, i) => `<button type="button" aria-pressed="${!!a && a.t === i}" data-t="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-addt="1" style="border-style:dashed">+ Neues Bauteil</button>`;
+  tl.onclick = e => { if (e.target.closest('[data-addt]')) { $('#c-newt').hidden = false; $('#c-newt-name').focus(); return; } const b = e.target.closest('[data-t]'); if (b) setzeWert('t', +b.dataset.t); };
   const fz = $('#c-fz'); fz.innerHTML = FAHRZEUGE.map((k, i) => `<button type="button" aria-pressed="${cur && cur.fz === i}" data-f="${i}">${esc(k)}</button>`).join('');
-  fz.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || !cur) return; cur.fz = +b.dataset.f; fzLast = cur.fz; store.set('truckdamage.fz.last', fzLast); chipsC(); cWeiter(); };
-  el.onclick = e => { if (e.target.closest('[data-add]')) { $('#c-new').hidden = false; $('#c-new-name').focus(); return; } const b = e.target.closest('[data-k]'); if (!b) return; cls = +b.dataset.k; const open = cur && (cur.boxes.find(x => x.k == null) || cur.boxes[cur.boxes.length - 1]); if (open) open.k = cls; chipsC(); paintC(); cWeiter(); }; }
+  fz.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || !cur) return; cur.fz = cur.fz === +b.dataset.f ? null : +b.dataset.f; if (cur.fz != null) { fzLast = cur.fz; store.set('truckdamage.fz.last', fzLast); } chipsC(); if (cur.fz != null) cWeiter(); };
+  el.onclick = e => { if (e.target.closest('[data-add]')) { $('#c-new').hidden = false; $('#c-new-name').focus(); return; } const b = e.target.closest('[data-k]'); if (b) setzeWert('k', +b.dataset.k); }; }
 // Geführter Ablauf beim Sammeln wie bei den Schäden: immer zum nächsten offenen Schritt springen und ihn hervorheben
-function cWeiter(erst){ if (!cur) return; const offen = cur.boxes.find(b => b.k == null || b.t == null);
+function cWeiter(erst){ if (!cur) return; const L = lebend(), offen = L.find(b => b.k == null || b.t == null);
+  if (offen) { cur.akt = cur.boxes.indexOf(offen); chipsC(); paintC(); }
   const [ziel, text] = cur.fz == null ? ['#c-fz', 'Zuerst wählen: Welches Fahrzeug ist auf dem Foto?']
-    : !cur.boxes.length ? ['#c-stage', 'Rahmen um jeden Schaden ziehen: an einer Ecke aufsetzen und zur gegenüberliegenden Ecke ziehen. Ohne Schaden: „Kein Schaden, speichern“.']
-    : offen && offen.k == null ? ['#c-art', 'Jetzt die Art des Schadens für den Rahmen wählen.'] : offen ? ['#c-teil', 'Jetzt das Bauteil für den Rahmen wählen.']
-    : erst ? ['#c-stage', 'Vorschlag prüfen: Passen die Rahmen? Dann „Foto speichern“, sonst Rahmen löschen oder ergänzen.'] : ['#c-save', 'Fertig? Speichern, oder im Foto einen weiteren Rahmen ziehen.'];
+    : !L.length ? ['#c-stage', 'Rahmen um jeden Schaden ziehen: an einer Ecke aufsetzen und zur gegenüberliegenden Ecke ziehen. Ohne Schaden: „Kein Schaden, speichern“.']
+    : offen && offen.k == null ? ['#c-art', `Jetzt die Art des Schadens für Rahmen ${cur.akt + 1} wählen.`] : offen ? ['#c-teil', `Jetzt das Bauteil für Rahmen ${cur.akt + 1} wählen.`]
+    : erst ? ['#c-stage', 'Vorschlag prüfen: Passen die Rahmen? Rahmen antippen, um ihn zu verschieben oder an den Ecken zu ändern. Dann „Foto speichern“.'] : ['#c-save', 'Fertig? Speichern, oder im Foto einen weiteren Rahmen ziehen.'];
   $('#c-info').textContent = text; weiter(ziel); }
 function paintC(drag){
   if (!cur) return; const st = $('#c-stage'); let c = st.querySelector('canvas.view');
   if (!c) { st.innerHTML = ''; c = document.createElement('canvas'); c.className = 'view'; c.style.touchAction = 'none'; st.append(c); bindDraw(c); }
-  c.width = cur.canvas.width; c.height = cur.canvas.height; const g = c.getContext('2d'), W = c.width, lw = Math.max(3, W / 250), fs = Math.max(14, W / 40);
-  g.drawImage(cur.canvas, 0, 0); g.lineWidth = lw; g.font = `600 ${fs}px system-ui,sans-serif`;
-  for (const b of cur.boxes.concat(drag ? [drag] : [])) { g.strokeStyle = b.k == null ? '#ffffff' : '#3b82f6'; g.setLineDash(b === drag ? [lw*3, lw*2] : []); g.strokeRect(b.x, b.y, b.w, b.h); g.setLineDash([]);
-    if (b.k != null) { const t = KLASSEN[b.k] + (b.t != null ? ' · ' + BAUTEILE[b.t] : ''), tw = g.measureText(t).width + 12; g.fillStyle = '#2563c9'; g.fillRect(b.x, Math.max(0, b.y - fs - 8), tw, fs + 8); g.fillStyle = '#ffffff'; g.fillText(t, b.x + 6, Math.max(fs + 1, b.y - 6)); } }
-  $('#c-boxes').innerHTML = cur.boxes.map((b, i) => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b>${i + 1}. ${b.k == null ? 'Art wählen ↑' : esc(KLASSEN[b.k])} · ${b.t == null ? 'Bauteil wählen ↑' : esc(BAUTEILE[b.t])}</b></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+  c.width = cur.canvas.width; c.height = cur.canvas.height; const g = c.getContext('2d'), W = c.width, lw = Math.max(3, W / 250), fs = Math.max(14, W / 40), hs = griff(c);
+  g.drawImage(cur.canvas, 0, 0); g.font = `600 ${fs}px system-ui,sans-serif`;
+  cur.boxes.concat(drag ? [drag] : []).forEach((b, i) => { const akt = i === cur.akt && !b.weg;
+    g.lineWidth = akt ? lw * 2 : lw; g.strokeStyle = b.weg ? '#dc2626' : akt ? '#f59e0b' : b.k == null ? '#ffffff' : '#3b82f6'; g.setLineDash(b === drag || b.weg ? [lw*3, lw*2] : []);
+    if (b.weg) { g.fillStyle = 'rgba(220,38,38,.18)'; g.fillRect(b.x, b.y, b.w, b.h); } g.strokeRect(b.x, b.y, b.w, b.h); g.setLineDash([]);
+    const t = b.weg ? `${i + 1}. gelöscht` : b.k != null ? `${i + 1}. ` + KLASSEN[b.k] + (b.t != null ? ' · ' + BAUTEILE[b.t] : '') : (b === drag ? '' : `${i + 1}.`);
+    if (t) { const tw = g.measureText(t).width + 12; g.fillStyle = b.weg ? '#dc2626' : akt ? '#b45309' : '#2563c9'; g.fillRect(b.x, Math.max(0, b.y - fs - 8), tw, fs + 8); g.fillStyle = '#ffffff'; g.fillText(t, b.x + 6, Math.max(fs + 1, b.y - 6)); }
+    if (akt) { g.fillStyle = '#ffffff'; g.strokeStyle = '#b45309'; g.lineWidth = lw; for (const [px, py] of ecken(b)) { g.fillRect(px - hs / 2, py - hs / 2, hs, hs); g.strokeRect(px - hs / 2, py - hs / 2, hs, hs); } } });
+  $('#c-boxes').innerHTML = cur.boxes.map((b, i) => b.weg
+    ? `<li data-i="${i}" style="grid-template-columns:minmax(0,1fr) auto;background:var(--bads);border-color:var(--bad)"><div><b style="text-decoration:line-through">${i + 1}. ${b.k == null ? '–' : esc(KLASSEN[b.k])} · ${b.t == null ? '–' : esc(BAUTEILE[b.t])}</b><small style="color:var(--bad)">gelöscht, wird beim Speichern entfernt</small></div><button type="button" data-undo="${i}">Rückgängig</button></li>`
+    : `<li data-i="${i}" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer${i === cur.akt ? ';border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b' : ''}"><div><b>${i + 1}. ${b.k == null ? 'Art wählen ↑' : esc(KLASSEN[b.k])} · ${b.t == null ? 'Bauteil wählen ↑' : esc(BAUTEILE[b.t])}</b><small>${i === cur.akt ? 'ausgewählt: Art/Bauteil oben ändern, im Foto verschieben oder an den Ecken ziehen' : 'antippen zum Bearbeiten'}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
 }
-$('#c-boxes').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; cur.boxes.splice(+b.dataset.del, 1); paintC(); cWeiter(); };
+const ecken = b => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]];
+const griff = c => { const r = c.getBoundingClientRect(); return (r.width ? c.width / r.width : 1) * 22; }; // Griffgröße ca. 22 Bildschirmpunkte
+$('#c-boxes').onclick = e => { if (!cur) return; const d = e.target.closest('[data-del]'), u = e.target.closest('[data-undo]'), li = e.target.closest('[data-i]');
+  if (d) { cur.boxes[+d.dataset.del].weg = true; if (cur.akt === +d.dataset.del) cur.akt = null; toast('Rahmen als gelöscht markiert, „Rückgängig“ holt ihn zurück'); }
+  else if (u) { delete cur.boxes[+u.dataset.undo].weg; cur.akt = +u.dataset.undo; }
+  else if (li && !cur.boxes[+li.dataset.i].weg) cur.akt = cur.akt === +li.dataset.i ? null : +li.dataset.i;
+  else return;
+  chipsC(); paintC(); if (cur.akt != null && (d || u || li)) $('#c-stage').scrollIntoView({behavior:'smooth', block:'center'}); };
 function bindDraw(c){
-  let start = null, drag = null;
+  let start = null, drag = null, modus = null, fest = null, ab = null, bewegt = false;
   const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * c.width, (e.clientY - r.top) / r.height * c.height]; };
-  c.onpointerdown = e => { start = pos(e); c.setPointerCapture(e.pointerId); };
-  c.onpointermove = e => { if (!start) return; const [x, y] = pos(e); drag = {x: Math.min(start[0], x), y: Math.min(start[1], y), w: Math.abs(x - start[0]), h: Math.abs(y - start[1]), k: cur.vorschlag ?? null, t: null}; paintC(drag); };
-  c.onpointerup = c.onpointercancel = () => { if (drag && drag.w > c.width / 60 && drag.h > c.height / 60) { cur.boxes.push(drag); teil = null; if (drag.k == null) { cls = null; toast('Jetzt Schadensart und Bauteil wählen'); } else { cls = drag.k; toast('Jetzt das Bauteil wählen'); } chipsC(); cWeiter(); } start = drag = null; paintC(); };
+  const drin = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  c.onpointerdown = e => { start = pos(e); bewegt = false; c.setPointerCapture(e.pointerId); const [x, y] = start, a = aktBox(), hs = griff(c);
+    if (a) { const ei = ecken(a).findIndex(([px, py]) => Math.abs(px - x) < hs && Math.abs(py - y) < hs);
+      if (ei >= 0) { modus = 'ecke'; fest = ecken(a)[3 - ei]; return; }
+      if (drin(a, x, y)) { modus = 'schieben'; ab = [x - a.x, y - a.y]; return; } }
+    const i = cur.boxes.map((b, j) => [b, j]).filter(([b]) => !b.weg && drin(b, x, y)).sort((p, q) => p[0].w * p[0].h - q[0].w * q[0].h)[0];
+    if (i) { cur.akt = i[1]; modus = 'schieben'; ab = [x - i[0].x, y - i[0].y]; chipsC(); paintC(); return; }
+    modus = 'neu'; };
+  c.onpointermove = e => { if (!start) return; const [x, y] = pos(e); if (Math.hypot(x - start[0], y - start[1]) > c.width / 200) bewegt = true; if (!bewegt) return;
+    const a = aktBox(), X = Math.max(0, Math.min(c.width, x)), Y = Math.max(0, Math.min(c.height, y));
+    if (modus === 'ecke' && a) { a.x = Math.min(fest[0], X); a.y = Math.min(fest[1], Y); a.w = Math.abs(X - fest[0]); a.h = Math.abs(Y - fest[1]); paintC(); }
+    else if (modus === 'schieben' && a) { a.x = Math.max(0, Math.min(c.width - a.w, x - ab[0])); a.y = Math.max(0, Math.min(c.height - a.h, y - ab[1])); paintC(); }
+    else if (modus === 'neu') { drag = {x: Math.min(start[0], X), y: Math.min(start[1], Y), w: Math.abs(X - start[0]), h: Math.abs(Y - start[1]), k: cur.vorschlag ?? null, t: null}; paintC(drag); } };
+  c.onpointerup = c.onpointercancel = () => {
+    if (modus === 'neu' && drag && drag.w > c.width / 60 && drag.h > c.height / 60) { cur.boxes.push(drag); cur.akt = cur.boxes.length - 1; toast(drag.k == null ? 'Jetzt Schadensart und Bauteil wählen' : 'Jetzt das Bauteil wählen'); chipsC(); cWeiter(); }
+    else if (modus === 'neu' && !bewegt && aktBox()) { cur.akt = null; chipsC(); }  // Tippen neben alle Rahmen: Auswahl aufheben
+    else if (modus === 'ecke' && aktBox()) { const a = aktBox(); if (a.w < c.width / 60 || a.h < c.height / 60) { a.w = Math.max(a.w, c.width / 60); a.h = Math.max(a.h, c.height / 60); } }
+    start = drag = modus = null; paintC(); };
 }
 // Ordnername → Vorschlag für die Schadensart
 const KLASSE_AUS_ORDNER = [[0,/dell|beule|dent/i],[1,/kratz|scratch|schramm/i],[2,/plane|riss|loch|tear/i],[3,/bruch|gebrochen|leuchte|licht|spiegel|glas|scheibe|broken/i],[4,/verform|verbog|unterfahr|ladebord|bent/i],[5,/fehl|fehlt|missing/i],[6,/lack|paint/i]];
@@ -627,7 +676,7 @@ async function loadC(file){
   let img; try { img = await toImage(file); } catch { toast('Bild nicht lesbar: ' + (file.name || '')); nextC(); return; }
   const r = rasterize(img, 1600);
   cur = {canvas: r.canvas, boxes: [], name: file.name || 'foto.jpg', ordner: file.ordner || ''}; $('#c-edit').hidden = false;
-  const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cls = hit ? hit[0] : null; cur.vorschlag = hit ? hit[0] : null;
+  const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.vorschlag = hit ? hit[0] : null; cur.akt = null;
   const fzHit = cur.ordner && FZ_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.fz = fzHit ? fzHit[0] : (fzLast ?? null);
   const v = file.vorschlag;
   if (v) { const W = r.canvas.width, H = r.canvas.height, idx = (list, name, key) => { let i = list.indexOf(name); if (i < 0 && name) { list.push(name); store.set(key, list.slice(key.includes('klassen') ? 8 : 10)); i = list.length - 1; } return i; };
@@ -680,6 +729,7 @@ async function loadLazy(item){ if (item && item.lazy) { try { return loadC(await
 function nextC(){ cur = null; done++; if (queue.length) loadLazy(queue.shift()); else { $('#c-edit').hidden = true; $('#c-info').textContent = ''; $('#c-stage').innerHTML = '<div class="empty">Gespeichert. Nächstes Foto aufnehmen.</div>'; weiter('#c-capture'); } }
 async function saveC(noDamage){
   if (!cur) return;
+  cur.boxes = noDamage ? [] : lebend(); cur.akt = null; // als gelöscht markierte Rahmen fallen erst jetzt weg
   if (!noDamage && !cur.boxes.length) { toast('Rahmen um den Schaden ziehen oder „Kein Schaden“ wählen'); cWeiter(); return; }
   if (cur.boxes.some(b => b.k == null)) { toast('Bitte für jeden Rahmen die Art wählen'); cWeiter(); return; }
   if (cur.boxes.some(b => b.t == null)) { toast('Bitte für jeden Rahmen das Bauteil wählen'); cWeiter(); return; }
@@ -728,8 +778,8 @@ $('#c-share').onclick = async () => { const z = await exportC(); if (!z) return;
 $('#c-clear').onclick = async () => { const b = $('#c-clear'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich alle Fotos löschen?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Sammlung leeren'; }, 3000); return; }
   await tx('readwrite', st => st.clear()); delete b.dataset.sure; b.textContent = 'Sammlung leeren'; statsC(); toast('Sammlung geleert'); };
 $('#c-save').onclick = () => saveC(false); $('#c-none').onclick = () => saveC(true);
-$('#c-undo').onclick = () => { if (cur && cur.boxes.length) { cur.boxes.pop(); paintC(); cWeiter(); } };
-$('#c-skip').onclick = () => nextC();
+$('#c-undo').onclick = () => { const L = lebend(); if (!L.length) return; L[L.length - 1].weg = true; cur.akt = null; chipsC(); paintC(); toast('Rahmen als gelöscht markiert, „Rückgängig“ holt ihn zurück'); };
+$('#c-skip').onclick = () => nextC(); $('#c-gross').onclick = cGross;
 $('#c-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { done = 0; total = 1; loadC(f); } });
 $('#c-file').addEventListener('change', e => { const fs = [...e.target.files].filter(f => !f.type || f.type.startsWith('image/')); e.target.value = ''; if (fs.length) { queue = fs.slice(1); done = 0; total = fs.length; loadC(fs[0]); } });
 $('#c-zip').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) startZip(fs); });
@@ -804,10 +854,37 @@ async function bekannteSchaeden(){
 }
 // Foto-Ausschnitt mit Markierung: object-position x%/y% legt den markierten Punkt genau unter die Nadel
 function fotoMitPin(u, r, cls, stil){ const x = r && r.x != null ? (r.x * 100).toFixed(1) : 50, y = r && r.y != null ? (r.y * 100).toFixed(1) : 50;
-  return `<span class="pinbox ${cls || ''}" style="${stil || ''}" data-big="${esc(u)}" data-x="${x}" data-y="${y}" role="button" tabindex="0"><img alt="" src="${esc(u)}" style="object-position:${x}% ${y}%">${r && r.x != null ? `<i class="pin" style="left:${x}%;top:${y}%"></i>` : ''}</span>`; }
-function grossZeigen(u, x, y){ const d = document.createElement('div'); d.className = 'lb'; d.innerHTML = `<span class="lbw"><img alt="" src="${esc(u)}"><i class="pin gross" style="left:${x}%;top:${y}%"></i></span><button type="button">Schließen</button>`;
-  d.onclick = () => d.remove(); document.body.append(d); }
-document.addEventListener('click', e => { const b = e.target.closest('[data-big]'); if (b && b.dataset.big) { e.preventDefault(); grossZeigen(b.dataset.big, b.dataset.x, b.dataset.y); } });
+  return `<span class="pinbox ${cls || ''}" style="${stil || ''}" data-big="${esc(u)}" data-x="${x}" data-y="${y}" data-pin="${r && r.x != null ? 1 : ''}" role="button" tabindex="0"><img alt="" src="${esc(u)}" style="object-position:${x}% ${y}%">${r && r.x != null ? `<i class="pin" style="left:${x}%;top:${y}%"></i>` : ''}</span>`; }
+// Vergrößerte Ansicht mit Zoom (Knöpfe, Mausrad, Pinch); Markierungen bleiben sichtbar und werden unter der Maus
+// (am Handy per Antippen) fast durchsichtig, damit man den Schaden darunter genau sieht
+function zoomAnsicht(src, marken){
+  const d = document.createElement('div'); d.className = 'lb zoom';
+  d.innerHTML = `<div class="zw"><div class="zi"><img alt="" src="${esc(src)}">${(marken || []).map(m => m.w != null
+      ? `<i class="zbox${m.weg ? ' weg' : ''}" style="left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%">${m.label ? `<span>${esc(m.label)}</span>` : ''}</i>`
+      : `<i class="pin gross zpin" style="left:${m.x}%;top:${m.y}%"></i>`).join('')}</div></div>
+    <div class="zl"><button type="button" data-z="-" aria-label="Verkleinern">−</button><button type="button" data-z="1">Ganz</button><button type="button" data-z="+" aria-label="Vergrößern">+</button><button type="button" data-z="x">Schließen</button></div>`;
+  const zw = d.querySelector('.zw'), zi = d.querySelector('.zi'), img = zi.querySelector('img'); let f = 1, basis = 0;
+  const setz = (nf, cx, cy) => { const alt = f; f = Math.max(1, Math.min(6, nf)); const ox = (zw.scrollLeft + (cx ?? zw.clientWidth / 2)) / alt, oy = (zw.scrollTop + (cy ?? zw.clientHeight / 2)) / alt;
+    zi.style.width = basis * f + 'px'; zw.scrollLeft = ox * f - (cx ?? zw.clientWidth / 2); zw.scrollTop = oy * f - (cy ?? zw.clientHeight / 2); };
+  const passen = () => { const r = img.naturalWidth / img.naturalHeight || 1; basis = Math.min(zw.clientWidth, zw.clientHeight * r); zi.style.width = basis * f + 'px'; };
+  img.onload = passen; addEventListener('resize', passen);
+  d.onclick = e => { const b = e.target.closest('[data-z]'), m = e.target.closest('.zbox,.zpin');
+    if (m) { m.classList.toggle('durch'); return; }
+    if (b) { const z = b.dataset.z; if (z === 'x') return schliessen(); setz(z === '+' ? f * 1.6 : z === '-' ? f / 1.6 : 1); return; }
+    if (!e.target.closest('.zw')) schliessen(); };
+  zw.addEventListener('wheel', e => { e.preventDefault(); const r = zw.getBoundingClientRect(); setz(f * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+  let p0 = null; zw.addEventListener('touchstart', e => { if (e.touches.length === 2) p0 = [Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), f]; }, {passive: true});
+  zw.addEventListener('touchmove', e => { if (e.touches.length === 2 && p0) { e.preventDefault(); const r = zw.getBoundingClientRect(), dd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    setz(p0[1] * dd / p0[0], (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top); } }, {passive: false});
+  zw.addEventListener('touchend', () => { p0 = null; });
+  const esc2 = e => { if (e.key === 'Escape') schliessen(); }; addEventListener('keydown', esc2);
+  function schliessen(){ d.remove(); removeEventListener('keydown', esc2); removeEventListener('resize', passen); }
+  document.body.append(d); if (img.complete) passen(); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-big]'); if (b && b.dataset.big) { e.preventDefault(); zoomAnsicht(b.dataset.big, b.dataset.pin ? [{x: b.dataset.x, y: b.dataset.y}] : []); } });
+// Sammeln: aktuelles Foto mit allen Rahmen vergrößern
+function cGross(){ if (!cur) return; const W = cur.canvas.width, H = cur.canvas.height;
+  zoomAnsicht(cur.canvas.toDataURL('image/jpeg', .9), cur.boxes.map((b, i) => ({x: b.x / W * 100, y: b.y / H * 100, w: b.w / W * 100, h: b.h / H * 100, weg: b.weg,
+    label: `${i + 1}. ` + (b.weg ? 'gelöscht' : (b.k != null ? KLASSEN[b.k] : '') + (b.t != null ? ' · ' + BAUTEILE[b.t] : ''))}))); }
 function zeigeBekannte(){
   const el = $('#known'); if (!kBekannt) { el.innerHTML = ''; return; }
   const {kz, fotos, urls} = kBekannt, data = kBekannt.data.filter(d => !bereich || d.bereich === bereich);
@@ -897,7 +974,7 @@ async function senden(laut){
       for (const d of ds) {
         // feste ID: wird ein Versuch unterbrochen, entsteht beim nächsten keine doppelte Meldung
         const da = (await sb.from('schaeden').select('id').eq('id', d.uid).maybeSingle()).data;
-        if (!da) { const r = await sb.from('schaeden').insert({id: d.uid, fahrzeug_id: fz.id, bereich: d.bereich || null, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}); if (r.error) throw r.error; }
+        if (!da) { const r = await sb.from('schaeden').insert({id: d.uid, fahrzeug_id: fz.id, bereich: d.bereich || null, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false, lat: d.gps ? d.gps.lat : null, lng: d.gps ? d.gps.lng : null, gps_genauigkeit: d.gps ? d.gps.gen : null}); if (r.error) throw r.error; }
         const da2 = new Set(((await sb.from('schaden_fotos').select('pfad').eq('schaden_id', d.uid)).data || []).map(x => x.pfad));
         for (const f of [{foto_id: d.foto_id, x: d.x, y: d.y}].concat(d.extra || [])) {  // Hauptfoto und weitere Fotos
           const pfad = `${fz.id}/${f.foto_id}.jpg`; if (da2.has(pfad)) continue;
@@ -938,11 +1015,27 @@ async function werkstattLaden(){
   werkstattZeigen();
   if (!liveKanal) liveKanal = sb.channel('schaeden-live').on('postgres_changes', {event:'*', schema:'public', table:'schaeden'}, () => { if (location.hash === '#werkstatt') werkstattLaden(); }).subscribe();
 }
+// Karte (OpenStreetMap über Leaflet, wird erst beim Öffnen der Werkstatt geladen)
+let leafletP = null;
+function leafletLaden(){ return leafletP || (leafletP = new Promise((res, rej) => {
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.append(l);
+  const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'; sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error('Karte nicht ladbar')); }; document.head.append(sc); })); }
+let wKarte = null, wMarker = {};
+async function karteZeigen(list){ const el = $('#w-karte'); if (!el) return; let L; try { L = await leafletLaden(); } catch { el.innerHTML = '<p class="hint" style="padding:12px">Karte offline nicht verfügbar.</p>'; return; }
+  if (!document.body.contains(el)) return; if (wKarte) { wKarte.remove(); wKarte = null; }
+  wKarte = L.map(el, {scrollWheelZoom: false}); wKarte.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>'); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(wKarte); wMarker = {};
+  const pkt = list.map(d => { const m = L.circleMarker([d.lat, d.lng], {radius: 9, color: '#fff', weight: 2, fillColor: d.fahrzeug_nutzbar ? '#2563c9' : '#dc2626', fillOpacity: .95}).addTo(wKarte)
+      .bindPopup(`<b>${esc(d.kennzeichen)}</b><br>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}<br>${new Date(d.gemeldet_am).toLocaleString('de-DE')}${d.gps_genauigkeit ? `<br><small>Genauigkeit ca. ${Math.round(d.gps_genauigkeit)} m</small>` : ''}`);
+    m.on('click', () => { const p = document.querySelector(`#w-out [data-id="${d.id}"]`); if (p) { p.classList.add('dran'); setTimeout(() => p.classList.remove('dran'), 2500); } }); wMarker[d.id] = m; return [d.lat, d.lng]; });
+  if (pkt.length === 1) wKarte.setView(pkt[0], 15); else wKarte.fitBounds(pkt, {padding: [24, 24], maxZoom: 15}); }
+$('#w-out').addEventListener('click', e => { const a = e.target.closest('[data-ort]'); if (!a) return; e.preventDefault(); const m = wMarker[a.dataset.ort];
+  if (m && wKarte) { $('#w-karte').scrollIntoView({behavior:'smooth', block:'center'}); wKarte.setView(m.getLatLng(), 17); m.openPopup(); } });
 function werkstattZeigen(){
   const such = normKz($('#w-such').value), list = wDaten.filter(d => !such || d.kennzeichen.includes(such)), out = $('#w-out');
   if (!list.length) { out.innerHTML = '<p class="hint">Keine Schäden in dieser Ansicht.</p>'; return; }
+  const mitOrt = list.filter(d => d.lat != null && d.lng != null);
   const gruppen = {}; list.forEach(d => (gruppen[d.kennzeichen] = gruppen[d.kennzeichen] || []).push(d));
-  out.innerHTML = Object.entries(gruppen).map(([kz, ds]) => `<h3>${esc(kz)} <small class="hint"><select data-fz="${ds[0].fahrzeug_id}" aria-label="Fahrzeugart" style="font:inherit;font-size:14px;min-height:30px;padding:2px 6px;border-radius:8px;width:auto">${['unklar'].concat(FZ_ARTEN).map(t => `<option value="${esc(t)}"${ds[0].fahrzeug_typ === t ? ' selected' : ''}>${t === 'unklar' ? 'Fahrzeugart offen' : esc(t)}</option>`).join('')}</select> · ${ds.length} ${ds.length === 1 ? 'Schaden' : 'Schäden'}${ds.some(d => !d.fahrzeug_nutzbar) ? ' · <b style="color:var(--bad)">nicht nutzbar gemeldet</b>' : ''}</small></h3>
+  out.innerHTML = (mitOrt.length ? `<div id="w-karte" class="karte"></div><p class="hint" style="margin:4px 0 0">${mitOrt.length} von ${list.length} Meldungen mit Standort. Punkt antippen zeigt die Meldung.</p>` : '') + Object.entries(gruppen).map(([kz, ds]) => `<h3>${esc(kz)} <small class="hint"><select data-fz="${ds[0].fahrzeug_id}" aria-label="Fahrzeugart" style="font:inherit;font-size:14px;min-height:30px;padding:2px 6px;border-radius:8px;width:auto">${['unklar'].concat(FZ_ARTEN).map(t => `<option value="${esc(t)}"${ds[0].fahrzeug_typ === t ? ' selected' : ''}>${t === 'unklar' ? 'Fahrzeugart offen' : esc(t)}</option>`).join('')}</select> · ${ds.length} ${ds.length === 1 ? 'Schaden' : 'Schäden'}${ds.some(d => !d.fahrzeug_nutzbar) ? ' · <b style="color:var(--bad)">nicht nutzbar gemeldet</b>' : ''}</small></h3>
     ${ds.map(d => { const dubs = wAlle.filter(x => x.dublette_von === d.id && x.dublette_status === 'bestaetigt'), fs = wFotos.filter(x => x.schaden_id === d.id || dubs.some(y => y.id === x.schaden_id));
       const orig = d.dublette_status === 'verdacht' && wAlle.find(x => x.id === d.dublette_von), andere = wAlle.filter(x => x.fahrzeug_id === d.fahrzeug_id && x.id !== d.id && x.dublette_status !== 'bestaetigt');
       return `<div class="panel" data-id="${d.id}" style="margin-top:8px">
@@ -951,11 +1044,12 @@ function werkstattZeigen(){
           <div class="chips"><button type="button" data-dub="ja" data-von="${orig.id}">Ist Dublette</button><button type="button" data-dub="nein">Ist neuer Schaden</button></div></div>` : ''}
         <div style="display:flex;gap:12px;flex-wrap:wrap">${fs.map(x => wUrls[x.pfad] ? fotoMitPin(wUrls[x.pfad], x.rahmen, '', 'width:96px;height:96px;flex:none') : '').join('')}
         <div style="flex:1 1 200px"><b>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}</b>${d.bereich ? `<br><small class="hint">${esc(d.bereich)}</small>` : ''} <small class="hint">${esc(d.schwere || '')}</small><br>
-        <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')}${wNamen[d.gemeldet_von] ? ' · ' + esc(wNamen[d.gemeldet_von]) : ''} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}</small>${dubs.length ? `<br><small class="hint">+ ${dubs.length} weitere Meldung${dubs.length > 1 ? 'en' : ''} als Dublette angehängt (${dubs.map(x => new Date(x.gemeldet_am).toLocaleDateString('de-DE') + (wNamen[x.gemeldet_von] ? ', ' + esc(wNamen[x.gemeldet_von]) : '')).join('; ')})</small>` : ''}</div></div>
+        <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')}${wNamen[d.gemeldet_von] ? ' · ' + esc(wNamen[d.gemeldet_von]) : ''} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}${d.lat != null ? ` · <a href="#" data-ort="${d.id}">Standort auf Karte</a>` : ''}</small>${dubs.length ? `<br><small class="hint">+ ${dubs.length} weitere Meldung${dubs.length > 1 ? 'en' : ''} als Dublette angehängt (${dubs.map(x => new Date(x.gemeldet_am).toLocaleDateString('de-DE') + (wNamen[x.gemeldet_von] ? ', ' + esc(wNamen[x.gemeldet_von]) : '')).join('; ')})</small>` : ''}</div></div>
         <div class="chips">${['reparieren','belassen','offen'].map(e => `<button type="button" data-e="${e}" aria-pressed="${d.werkstatt_entscheidung === e}">${e === 'belassen' ? 'erst mal belassen' : e}</button>`).join('')}</div>
         <div class="row"><label class="f" style="flex:1 1 160px">Stand<select data-s>${['gemeldet','in_reparatur','repariert','geschlossen'].map(x => `<option value="${x}"${d.status === x ? ' selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
         <label class="f" style="flex:2 1 220px">Notiz Werkstatt<input data-n value="${esc(d.werkstatt_notiz || '')}"></label></div>
         ${!orig && andere.length ? `<label class="f" style="margin-top:6px">Ist eine Dublette von …<select data-dupsel><option value="">nein</option>${andere.map(x => `<option value="${x.id}">${esc(x.art)} · ${esc(x.bauteil || '')}${x.bereich ? ' · ' + esc(x.bereich) : ''} (${new Date(x.gemeldet_am).toLocaleDateString('de-DE')})</option>`).join('')}</select></label>` : ''}</div>`; }).join('')}`).join('');
+  karteZeigen(mitOrt);
 }
 $('#w-out').addEventListener('change', async e => { const sel = e.target.closest('[data-fz]'); if (!sel) return;
   const { error } = await sb.from('fahrzeuge').update({typ: sel.value}).eq('id', sel.dataset.fz); if (error) toast('Fehler: ' + error.message); else { toast('Gespeichert'); werkstattLaden(); } });
@@ -975,8 +1069,8 @@ $('#w-csv').onclick = async () => { if (!wDaten.length) { toast('Keine Daten'); 
   const lang = await sb.storage.from('schadensfotos').createSignedUrls(wFotos.map(x => x.pfad), 7 * 24 * 3600), lu = {}; (lang.data || []).forEach(d => { if (d.signedUrl) lu[d.path] = d.signedUrl; });
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const dubVon = id => wAlle.filter(x => x.dublette_von === id && x.dublette_status === 'bestaetigt');
-  const rows = [['Kennzeichen','Fahrzeugtyp','Bereich','Schadensart','Bauteil','Schwere','Fahrzeug nutzbar','Werkstatt-Entscheidung','Stand','Gemeldet am','Notiz Fahrer','Notiz Werkstatt','Dubletten','Fotos (Link 7 Tage gültig)']]
-    .concat(wDaten.map(d => [d.kennzeichen, d.fahrzeug_typ, d.bereich || '', d.art, d.bauteil, d.schwere, d.fahrzeug_nutzbar ? 'ja' : 'nein', d.werkstatt_entscheidung, d.status, new Date(d.gemeldet_am).toLocaleString('de-DE'), d.notiz, d.werkstatt_notiz, dubVon(d.id).length || '', wFotos.filter(x => x.schaden_id === d.id || dubVon(d.id).some(y => y.id === x.schaden_id)).map(x => lu[x.pfad]).filter(Boolean).join(' ')]));
+  const rows = [['Kennzeichen','Fahrzeugtyp','Bereich','Schadensart','Bauteil','Schwere','Fahrzeug nutzbar','Werkstatt-Entscheidung','Stand','Gemeldet am','Notiz Fahrer','Notiz Werkstatt','Dubletten','Standort (Breite, Länge)','Fotos (Link 7 Tage gültig)']]
+    .concat(wDaten.map(d => [d.kennzeichen, d.fahrzeug_typ, d.bereich || '', d.art, d.bauteil, d.schwere, d.fahrzeug_nutzbar ? 'ja' : 'nein', d.werkstatt_entscheidung, d.status, new Date(d.gemeldet_am).toLocaleString('de-DE'), d.notiz, d.werkstatt_notiz, dubVon(d.id).length || '', d.lat != null ? `${d.lat}, ${d.lng}` : '', wFotos.filter(x => x.schaden_id === d.id || dubVon(d.id).some(y => y.id === x.schaden_id)).map(x => lu[x.pfad]).filter(Boolean).join(' ')]));
   const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n')], {type:'text/csv'}), u = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = u; a.download = `Schaeden_${new Date().toISOString().slice(0, 10)}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
 profilLaden();
