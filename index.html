@@ -913,7 +913,17 @@ addEventListener('hashchange', route); route();
 addEventListener('hashchange', route); route();
 
 startWorker();
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {
+  // Neue Version: beim Öffnen und beim Zurückkehren in die App prüfen; ist eine da, einmal neu laden (Anmeldung bleibt erhalten)
+  let hatte = !!navigator.serviceWorker.controller, wartet = false;
+  const neuLaden = () => { if (!shot && !sendetGerade) location.reload(); else wartet = true; };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte) neuLaden(); hatte = true; });
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
+    const pruefen = () => { if (wartet) return neuLaden(); if (navigator.onLine) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefen(); });
+    addEventListener('online', pruefen); setInterval(pruefen, 5 * 60 * 1000);
+  }).catch(() => {});
+}
 }
 </script>
 </body>
