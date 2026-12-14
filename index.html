@@ -191,7 +191,8 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <p class="hint" id="s-ws" hidden style="color:var(--y);font-weight:500"></p>
   <div class="actions">
     <button class="pri" id="s-db" type="button">An Werkstatt senden</button>
-    <button id="s-neu2" type="button">+ Neuer Schaden</button>
+    <button id="s-neu-gleich" type="button" hidden>+ Neuer Schaden: gleiches Foto</button>
+    <button id="s-neu2" type="button">+ Neuer Schaden: neues Foto</button>
     <button id="s-send" type="button">Protokoll übergeben</button>
     <button id="s-txt" type="button">Als Text kopieren</button>
     <button id="s-json" type="button">JSON kopieren</button>
@@ -364,7 +365,7 @@ function thumb(canvas, x, y){ const c = document.createElement('canvas'), s = 16
 function kzKey(s){ return String(s || '').toUpperCase().replace(/[^A-ZÄÖÜ0-9]/g, ''); }
 function sichtbar(d){ return !d.gesendet && (!!d.wartet || !d.kz || kzKey(d.kz) === kzKey($('#kz').value)); } // nur Schäden zum eingegebenen Kennzeichen
 function neuTitel(){ const n = S.schaeden.filter(d => sichtbar(d)).length; $('#neu-titel').textContent = n ? `Neuen Schaden anlegen (Schaden ${n + 1})` : 'Neuen Schaden anlegen'; }
-function renderList(){ neuTitel(); renderListe(); }
+function renderList(){ neuTitel(); renderListe(); if (typeof gleichKnopf === 'function') gleichKnopf(); }
 function renderListe(){
   const L = S.schaeden.map((d, i) => [d, i]).filter(([d]) => sichtbar(d)); $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
   $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.wartet ? ` · <b style="color:var(--y)">${esc(d.wartet.kz)}: wartet auf Netz, wird automatisch gesendet</b>` : ''}${(d.extra || []).length ? ` · <b>${d.extra.length + 1} Fotos</b>` : ''}</small></div><div style="display:flex;flex-direction:column;gap:6px"><button type="button" data-extra="${i}">+ Foto</button><button type="button" data-del="${i}">Löschen</button></div></li>`).join('');
@@ -383,6 +384,9 @@ function tap(e){
   else { $('#s-panel').hidden = false; weiter('#s-bt'); }
 }
 $('#s-neu2').onclick = () => $('#s-file').click();
+$('#s-neu-gleich').onclick = () => { if (!shot) return; shot.zusatz = null; sel = null; $('#s-zusatz').hidden = true; $('#s-panel').hidden = true;
+  $('#s-info').textContent = bereich ? `Jetzt im Foto auf die nächste Schadstelle tippen (Bereich: ${bereich}).` : 'Jetzt im Foto auf die nächste Schadstelle tippen.'; redrawShot(); weiter('#s-stage'); };
+function gleichKnopf(){ const b = $('#s-neu-gleich'); if (b) b.hidden = !shot || !!shot.zusatz || !S.schaeden.some(d => sichtbar(d) && d.foto_id === shot.id); }
 $('#s-cancel').onclick = () => { markiere(null); sel = null; $('#s-panel').hidden = true; redrawShot(); };
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
