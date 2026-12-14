@@ -185,6 +185,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <p class="hint" id="s-ws" hidden style="color:var(--y);font-weight:500"></p>
   <div class="actions">
     <button class="pri" id="s-db" type="button">An Werkstatt senden</button>
+    <button id="s-neu2" type="button">+ Neuer Schaden</button>
     <button id="s-send" type="button">Protokoll übergeben</button>
     <button id="s-txt" type="button">Als Text kopieren</button>
     <button id="s-json" type="button">JSON kopieren</button>
@@ -365,16 +366,17 @@ function tap(e){
   if (shot.zusatz) { sel = {x, y}; redrawShot(); return; }
   sel = {x, y, part: null}; if (!$('#s-bt').children.length) chips($('#s-bt'), BAUTEILE, v => { bt = v; weiter('#s-art'); }); redrawShot();
   // Reihenfolge: Bereich am Fahrzeug → Bauteil → Art → Schwere → nutzbar → übernehmen
-  if (!bereich) { $('#s-panel').hidden = true; $('#s-info').textContent = 'Stelle markiert. Jetzt wählen, wo am Fahrzeug der Schaden ist.'; weiter('#bereich-box'); }
+  if (!bereich) { $('#s-panel').hidden = true; $('#bereich-box').hidden = false; $('#s-info').textContent = 'Stelle markiert. Jetzt wählen, wo am Fahrzeug der Schaden ist.'; weiter('#bereich-box'); }
   else { $('#s-panel').hidden = false; weiter('#s-bt'); }
 }
+$('#s-neu2').onclick = () => $('#s-file').click();
 $('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redrawShot(); };
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
   S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => { bt = v; weiter('#s-art'); }); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => { art = v; weiter('#s-sev'); }); chips($('#s-sev'), STUFEN, v => { stufe = v; weiter('#s-use'); }); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => { nutzbar = v.startsWith('ja'); weiter('#s-add'); });
-  $('#s-panel').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen');
+  $('#s-panel').hidden = true; $('#bereich-box').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen'); weiter('#s-db');
   $('#s-info').innerHTML = 'Weiterer Schaden auf <b>diesem</b> Foto? Einfach die nächste Stelle antippen und den Bereich wählen. Für einen Schaden mit eigenem Foto: oben „+ Neuer Schaden“.';
   bereich = null; zonenSeite = null; zonenZeigen();
 };
