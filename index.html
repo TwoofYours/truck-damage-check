@@ -159,6 +159,9 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <div class="chips" id="c-fz"></div>
     <p class="hint" style="margin-bottom:6px">Rahmen ziehen: an einer Ecke des Schadens aufsetzen und zur gegenüberliegenden Ecke ziehen. Danach die Art wählen.</p>
     <div class="chips" id="c-art"></div>
+    <p class="hint" style="margin-bottom:6px">Bauteil</p>
+    <div class="chips" id="c-teil"></div>
+    <div class="row" id="c-newt" hidden style="margin-top:8px"><input id="c-newt-name" placeholder="Neues Bauteil, z. B. Kotflügel" style="flex:1 1 220px"><button type="button" id="c-newt-ok">Hinzufügen</button></div>
     <div class="row" id="c-new" hidden style="margin-top:8px"><input id="c-new-name" placeholder="Neue Schadensart, z. B. Unterfahrschutz verbogen" style="flex:1 1 220px"><button type="button" id="c-new-ok">Hinzufügen</button></div>
     <ul class="list" id="c-boxes" style="margin-top:12px"></ul>
     <div class="actions"><button class="pri" id="c-save" type="button">Foto speichern</button><button id="c-none" type="button">Kein Schaden, speichern</button><button id="c-undo" type="button">Letzten Rahmen löschen</button><button id="c-skip" type="button">Verwerfen</button></div>
@@ -471,6 +474,8 @@ window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => 
 
 // ---------- Sammelmodus: Trainingsdaten ----------
 const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'].concat(store.get('truckdamage.klassen.extra') || []);
+const BAUTEILE = ['Reifen / Rad','Karosserie / Aufbau','Plane','Licht / Leuchte','Scheibe / Glas','Spiegel','Stoßstange / Unterfahrschutz','Ladebordwand','Tür / Klappe','Sonstiges'].concat(store.get('truckdamage.bauteile.extra') || []);
+let teil = null;
 const FAHRZEUGE = ['LKW / Zugmaschine','Trailer / Auflieger','Transporter','unklar'];
 const FZ_AUS_ORDNER = [[1,/trailer|auflieger|anh[äa]nger|plane|koffer|sattelauf|k[üu]hlauf/i],[0,/lkw|zugmaschine|truck|sattelzug|motorwagen/i],[2,/transporter|sprinter|caddy|van/i]];
 let fzLast = store.get('truckdamage.fz.last');
@@ -478,11 +483,17 @@ const db = (() => { let p; return () => p || (p = new Promise((res, rej) => { co
   r.onupgradeneeded = () => r.result.createObjectStore('fotos', {keyPath:'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('fotos', mode), st = t.objectStore('fotos'), out = fn(st); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
 const allFotos = () => tx('readonly', st => st.getAll());
+$('#c-newt-ok').onclick = () => { const n = $('#c-newt-name').value.trim(); if (!n) return; if (BAUTEILE.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
+  BAUTEILE.push(n); store.set('truckdamage.bauteile.extra', BAUTEILE.slice(10)); teil = BAUTEILE.length - 1; $('#c-newt-name').value = ''; $('#c-newt').hidden = true;
+  const o = cur && (cur.boxes.find(x => x.t == null) || cur.boxes[cur.boxes.length - 1]); if (o) o.t = teil; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
 $('#c-new-ok').onclick = () => { const n = $('#c-new-name').value.trim(); if (!n) return; if (KLASSEN.some(k => k.toLowerCase() === n.toLowerCase())) { toast('Gibt es schon'); return; }
   KLASSEN.push(n); store.set('truckdamage.klassen.extra', KLASSEN.slice(8)); cls = KLASSEN.length - 1; $('#c-new-name').value = ''; $('#c-new').hidden = true;
   const open = cur && cur.boxes.find(x => x.k == null); if (open) open.k = cls; chipsC(); paintC(); toast(`„${n}“ hinzugefügt`); };
 let cur = null, cls = null, queue = [], done = 0, total = 0;
 function chipsC(){ const el = $('#c-art'); el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${cls === i}" data-k="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-add="1" style="border-style:dashed">+ Neue Art</button>`;
+  const tl = $('#c-teil'), openBox = () => cur && (cur.boxes.find(x => x.t == null) || cur.boxes[cur.boxes.length - 1]);
+  tl.innerHTML = BAUTEILE.map((k, i) => `<button type="button" aria-pressed="${teil === i}" data-t="${i}">${esc(k)}</button>`).join('') + `<button type="button" data-addt="1" style="border-style:dashed">+ Neues Bauteil</button>`;
+  tl.onclick = e => { if (e.target.closest('[data-addt]')) { $('#c-newt').hidden = false; $('#c-newt-name').focus(); return; } const b = e.target.closest('[data-t]'); if (!b) return; teil = +b.dataset.t; const o = openBox(); if (o) o.t = teil; chipsC(); paintC(); };
   const fz = $('#c-fz'); fz.innerHTML = FAHRZEUGE.map((k, i) => `<button type="button" aria-pressed="${cur && cur.fz === i}" data-f="${i}">${esc(k)}</button>`).join('');
   fz.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || !cur) return; cur.fz = +b.dataset.f; fzLast = cur.fz; store.set('truckdamage.fz.last', fzLast); chipsC(); };
   el.onclick = e => { if (e.target.closest('[data-add]')) { $('#c-new').hidden = false; $('#c-new-name').focus(); return; } const b = e.target.closest('[data-k]'); if (!b) return; cls = +b.dataset.k; const open = cur && (cur.boxes.find(x => x.k == null) || cur.boxes[cur.boxes.length - 1]); if (open) open.k = cls; chipsC(); paintC(); }; }
@@ -492,16 +503,16 @@ function paintC(drag){
   c.width = cur.canvas.width; c.height = cur.canvas.height; const g = c.getContext('2d'), W = c.width, lw = Math.max(3, W / 250), fs = Math.max(14, W / 40);
   g.drawImage(cur.canvas, 0, 0); g.lineWidth = lw; g.font = `600 ${fs}px system-ui,sans-serif`;
   for (const b of cur.boxes.concat(drag ? [drag] : [])) { g.strokeStyle = b.k == null ? '#ffffff' : '#3b82f6'; g.setLineDash(b === drag ? [lw*3, lw*2] : []); g.strokeRect(b.x, b.y, b.w, b.h); g.setLineDash([]);
-    if (b.k != null) { const t = KLASSEN[b.k], tw = g.measureText(t).width + 12; g.fillStyle = '#2563c9'; g.fillRect(b.x, Math.max(0, b.y - fs - 8), tw, fs + 8); g.fillStyle = '#ffffff'; g.fillText(t, b.x + 6, Math.max(fs + 1, b.y - 6)); } }
-  $('#c-boxes').innerHTML = cur.boxes.map((b, i) => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b>${i + 1}. ${b.k == null ? 'Art wählen ↑' : esc(KLASSEN[b.k])}</b></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+    if (b.k != null) { const t = KLASSEN[b.k] + (b.t != null ? ' · ' + BAUTEILE[b.t] : ''), tw = g.measureText(t).width + 12; g.fillStyle = '#2563c9'; g.fillRect(b.x, Math.max(0, b.y - fs - 8), tw, fs + 8); g.fillStyle = '#ffffff'; g.fillText(t, b.x + 6, Math.max(fs + 1, b.y - 6)); } }
+  $('#c-boxes').innerHTML = cur.boxes.map((b, i) => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b>${i + 1}. ${b.k == null ? 'Art wählen ↑' : esc(KLASSEN[b.k])} · ${b.t == null ? 'Bauteil wählen ↑' : esc(BAUTEILE[b.t])}</b></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
 }
 $('#c-boxes').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; cur.boxes.splice(+b.dataset.del, 1); paintC(); };
 function bindDraw(c){
   let start = null, drag = null;
   const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * c.width, (e.clientY - r.top) / r.height * c.height]; };
   c.onpointerdown = e => { start = pos(e); c.setPointerCapture(e.pointerId); };
-  c.onpointermove = e => { if (!start) return; const [x, y] = pos(e); drag = {x: Math.min(start[0], x), y: Math.min(start[1], y), w: Math.abs(x - start[0]), h: Math.abs(y - start[1]), k: cur.vorschlag ?? null}; paintC(drag); };
-  c.onpointerup = c.onpointercancel = () => { if (drag && drag.w > c.width / 60 && drag.h > c.height / 60) { cur.boxes.push(drag); if (drag.k == null) { cls = null; chipsC(); toast('Jetzt die Schadensart wählen'); } else { cls = drag.k; chipsC(); } } start = drag = null; paintC(); };
+  c.onpointermove = e => { if (!start) return; const [x, y] = pos(e); drag = {x: Math.min(start[0], x), y: Math.min(start[1], y), w: Math.abs(x - start[0]), h: Math.abs(y - start[1]), k: cur.vorschlag ?? null, t: null}; paintC(drag); };
+  c.onpointerup = c.onpointercancel = () => { if (drag && drag.w > c.width / 60 && drag.h > c.height / 60) { cur.boxes.push(drag); teil = null; if (drag.k == null) { cls = null; toast('Jetzt Schadensart und Bauteil wählen'); } else { cls = drag.k; toast('Jetzt das Bauteil wählen'); } chipsC(); } start = drag = null; paintC(); };
 }
 // Ordnername → Vorschlag für die Schadensart
 const KLASSE_AUS_ORDNER = [[0,/dell|beule|dent/i],[1,/kratz|scratch|schramm/i],[2,/plane|riss|loch|tear/i],[3,/bruch|gebrochen|leuchte|licht|spiegel|glas|scheibe|broken/i],[4,/verform|verbog|unterfahr|ladebord|bent/i],[5,/fehl|fehlt|missing/i],[6,/lack|paint/i]];
@@ -553,17 +564,19 @@ async function saveC(noDamage){
   if (!cur) return;
   if (!noDamage && !cur.boxes.length) { toast('Rahmen um den Schaden ziehen oder „Kein Schaden“ wählen'); return; }
   if (cur.boxes.some(b => b.k == null)) { toast('Bitte für jeden Rahmen die Art wählen'); return; }
+  if (cur.boxes.some(b => b.t == null)) { toast('Bitte für jeden Rahmen das Bauteil wählen'); return; }
   if (cur.fz == null) { toast('Bitte wählen: LKW, Trailer, Transporter oder unklar'); return; }
   const blob = await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
   const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], ordner: cur.ordner || '', w: W, h: H, bild: blob,
-    boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
+    boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, t: b.t, teil: BAUTEILE[b.t], cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
   try { await tx('readwrite', st => st.put(rec)); toast(noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
   catch (e) { toast('Speichern nicht möglich: ' + e.message); return; }
   statsC(); nextC();
 }
 async function statsC(){
   let f = []; try { f = await allFotos(); } catch {}
-  const per = KLASSEN.map((k, i) => [k, f.reduce((a, x) => a + x.boxen.filter(b => b.k === i).length, 0)]).filter(x => x[1]);
+  const per = KLASSEN.map((k, i) => [k, f.reduce((a, x) => a + x.boxen.filter(b => b.k === i).length, 0)]).filter(x => x[1])
+    .concat(BAUTEILE.map(k => ['Bauteil: ' + k, f.reduce((a, x) => a + x.boxen.filter(b => b.teil === k).length, 0)]).filter(x => x[1]));
   $('#c-stats').innerHTML = `<dt>Fotos</dt><dd>${f.length} (davon ${f.filter(x => !x.boxen.length).length} ohne Schaden)</dd><dt>Markierte Schäden</dt><dd>${f.reduce((a, x) => a + x.boxen.length, 0)}</dd>` + FAHRZEUGE.map(z => [z, f.filter(x => x.fahrzeug === z).length]).filter(x => x[1]).map(([z, n]) => `<dt>${esc(z)}</dt><dd>${n} Fotos</dd>`).join('') + per.map(([k, n]) => `<dt>${esc(k)}</dt><dd>${n}</dd>`).join('');
   return f;
 }
@@ -587,6 +600,7 @@ async function exportC(){
   for (const x of f) { files.push({name:`images/${x.id}.jpg`, data:new Uint8Array(await x.bild.arrayBuffer())});
     files.push({name:`labels/${x.id}.txt`, data:enc.encode(x.boxen.map(b => [b.k, b.cx, b.cy, b.w, b.h].map((v, i) => i ? v.toFixed(6) : v).join(' ')).join('\n'))}); }
   files.push({name:'data.yaml', data:enc.encode(`# Truck Damage Check – Trainingsdaten (YOLO-Format)\npath: .\ntrain: images\nval: images\nnc: ${KLASSEN.length}\nnames: [${KLASSEN.map(k => `'${k}'`).join(', ')}]\n`)});
+  files.push({name:'schaeden.csv', data:enc.encode(['datei;nr;fahrzeug;schadensart;bauteil;cx;cy;breite;hoehe'].concat(f.flatMap(x => x.boxen.map((b, i) => [x.id + '.jpg', i + 1, x.fahrzeug || '', KLASSEN[b.k], b.teil || '', b.cx.toFixed(4), b.cy.toFixed(4), b.w.toFixed(4), b.h.toFixed(4)].map(q).join(';')))).join('\n'))});
   files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;fahrzeug;kennzeichen;pruefer;ordner;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.fahrzeug || '', x.kennzeichen, x.pruefer, x.ordner || '', x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return new File([zip(files)], `Schadensfotos_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${f.length}.zip`, {type:'application/zip'});
