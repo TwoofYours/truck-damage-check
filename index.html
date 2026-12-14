@@ -102,6 +102,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <div class="bar"><i id="prog"></i></div>
   <nav>
     <a href="#schaden" data-v="schaden">Schäden</a>
+    <a href="#sammeln" data-v="sammeln">Sammeln</a>
     <a href="#schnittstelle" data-v="schnittstelle">Schnittstelle</a>
   </nav>
 </header>
@@ -138,6 +139,29 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
     <button id="s-new" type="button">Neues Fahrzeug</button>
   </div>
   <div class="note">Mirage erkennt Fahrzeuge, Bauteile und Schrift, aber <b>keine Schäden selbst</b>: Das Modell wurde nicht auf Dellen oder Kratzer trainiert. Deshalb markieren Sie die Stelle per Tipp. Für eine automatische Schadenserkennung kann später ein darauf trainiertes Modell (z. B. YOLO) an derselben Stelle eingesetzt werden.</div>
+</section>
+<section id="v-sammeln" hidden>
+  <h2>Trainingsfotos sammeln</h2>
+  <p class="lead">Foto machen, mit dem Finger einen Rahmen um jeden Schaden ziehen, Art wählen, speichern. Daraus entstehen die Trainingsdaten für die automatische Schadenserkennung. Fotos ohne Schaden sind genauso wichtig.</p>
+  <div class="capture">
+    <label class="btn pri file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="c-cam"></label>
+    <label class="btn file">Bilder wählen<input type="file" accept="image/*" multiple id="c-file"></label>
+  </div>
+  <div class="stage" id="c-stage"><div class="empty">Noch kein Foto. Tipp: aus 1–3 m Abstand, Schaden gut sichtbar, auch mal schräg oder bei schlechtem Licht.</div></div>
+  <div id="c-edit" hidden>
+    <p class="hint">Rahmen ziehen: an einer Ecke des Schadens aufsetzen und zur gegenüberliegenden Ecke ziehen. Danach die Art wählen.</p>
+    <div class="chips" id="c-art"></div>
+    <ul class="list" id="c-boxes" style="margin-top:12px"></ul>
+    <div class="actions"><button class="pri" id="c-save" type="button">Foto speichern</button><button id="c-none" type="button">Kein Schaden, speichern</button><button id="c-undo" type="button">Letzten Rahmen löschen</button><button id="c-skip" type="button">Verwerfen</button></div>
+  </div>
+  <h3>Sammlung auf diesem Gerät</h3>
+  <dl class="kv" id="c-stats"></dl>
+  <div class="actions">
+    <button class="pri" id="c-export" type="button">Trainingsdaten herunterladen</button>
+    <button id="c-share" type="button">Teilen (z. B. nach SharePoint)</button>
+    <button id="c-clear" type="button">Sammlung leeren</button>
+  </div>
+  <p class="hint">Format: ZIP mit Ordnern <code>images</code> und <code>labels</code> (YOLO-Format), <code>data.yaml</code> und <code>fotos.csv</code>. Lässt sich direkt in Roboflow, CVAT oder Label Studio importieren und zum Trainieren verwenden. Die Fotos bleiben auf diesem Gerät, bis Sie sie herunterladen oder teilen.</p>
 </section>
 <section id="v-schnittstelle" hidden>
   <h2>Als Modul aus anderer Software aufrufen</h2>
@@ -378,8 +402,92 @@ window.addEventListener('message', async e => {
 });
 window.TruckDamageCheck = {bereit: () => readyP, mirage: (src, opt) => mirage(src, opt).then(r => r.result), analysieren: src => fahrzeug(src).then(clean)};
 
+// ---------- Sammelmodus: Trainingsdaten ----------
+const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'];
+const db = (() => { let p; return () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('truckdamage-sammlung', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('fotos', {keyPath:'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
+const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('fotos', mode), st = t.objectStore('fotos'), out = fn(st); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
+const allFotos = () => tx('readonly', st => st.getAll());
+let cur = null, cls = null, queue = [];
+function chipsC(){ const el = $('#c-art'); el.innerHTML = KLASSEN.map((k, i) => `<button type="button" aria-pressed="${cls === i}" data-k="${i}">${esc(k)}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; cls = +b.dataset.k; const open = cur && (cur.boxes.find(x => x.k == null) || cur.boxes[cur.boxes.length - 1]); if (open) open.k = cls; chipsC(); paintC(); }; }
+function paintC(drag){
+  if (!cur) return; const st = $('#c-stage'); let c = st.querySelector('canvas.view');
+  if (!c) { st.innerHTML = ''; c = document.createElement('canvas'); c.className = 'view'; c.style.touchAction = 'none'; st.append(c); bindDraw(c); }
+  c.width = cur.canvas.width; c.height = cur.canvas.height; const g = c.getContext('2d'), W = c.width, lw = Math.max(3, W / 250), fs = Math.max(14, W / 40);
+  g.drawImage(cur.canvas, 0, 0); g.lineWidth = lw; g.font = `600 ${fs}px system-ui,sans-serif`;
+  for (const b of cur.boxes.concat(drag ? [drag] : [])) { g.strokeStyle = b.k == null ? '#ffffff' : '#f5c518'; g.setLineDash(b === drag ? [lw*3, lw*2] : []); g.strokeRect(b.x, b.y, b.w, b.h); g.setLineDash([]);
+    if (b.k != null) { const t = KLASSEN[b.k], tw = g.measureText(t).width + 12; g.fillStyle = '#f5c518'; g.fillRect(b.x, Math.max(0, b.y - fs - 8), tw, fs + 8); g.fillStyle = '#1f1e1d'; g.fillText(t, b.x + 6, Math.max(fs + 1, b.y - 6)); } }
+  $('#c-boxes').innerHTML = cur.boxes.map((b, i) => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b>${i + 1}. ${b.k == null ? 'Art wählen ↑' : esc(KLASSEN[b.k])}</b></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+}
+$('#c-boxes').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; cur.boxes.splice(+b.dataset.del, 1); paintC(); };
+function bindDraw(c){
+  let start = null, drag = null;
+  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * c.width, (e.clientY - r.top) / r.height * c.height]; };
+  c.onpointerdown = e => { start = pos(e); c.setPointerCapture(e.pointerId); };
+  c.onpointermove = e => { if (!start) return; const [x, y] = pos(e); drag = {x: Math.min(start[0], x), y: Math.min(start[1], y), w: Math.abs(x - start[0]), h: Math.abs(y - start[1]), k: null}; paintC(drag); };
+  c.onpointerup = c.onpointercancel = () => { if (drag && drag.w > c.width / 60 && drag.h > c.height / 60) { cur.boxes.push(drag); cls = null; chipsC(); toast('Jetzt die Schadensart wählen'); } start = drag = null; paintC(); };
+}
+async function loadC(file){
+  const img = await toImage(file), r = rasterize(img, 1600);
+  cur = {canvas: r.canvas, boxes: [], name: file.name || 'foto.jpg'}; $('#c-edit').hidden = false; chipsC(); paintC();
+}
+function nextC(){ cur = null; if (queue.length) loadC(queue.shift()); else { $('#c-edit').hidden = true; $('#c-stage').innerHTML = '<div class="empty">Gespeichert. Nächstes Foto aufnehmen.</div>'; } }
+async function saveC(noDamage){
+  if (!cur) return;
+  if (!noDamage && !cur.boxes.length) { toast('Rahmen um den Schaden ziehen oder „Kein Schaden“ wählen'); return; }
+  if (cur.boxes.some(b => b.k == null)) { toast('Bitte für jeden Rahmen die Art wählen'); return; }
+  const blob = await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
+  const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), w: W, h: H, bild: blob,
+    boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
+  try { await tx('readwrite', st => st.put(rec)); toast(noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
+  catch (e) { toast('Speichern nicht möglich: ' + e.message); return; }
+  statsC(); nextC();
+}
+async function statsC(){
+  let f = []; try { f = await allFotos(); } catch {}
+  const per = KLASSEN.map((k, i) => [k, f.reduce((a, x) => a + x.boxen.filter(b => b.k === i).length, 0)]).filter(x => x[1]);
+  $('#c-stats').innerHTML = `<dt>Fotos</dt><dd>${f.length} (davon ${f.filter(x => !x.boxen.length).length} ohne Schaden)</dd><dt>Markierte Schäden</dt><dd>${f.reduce((a, x) => a + x.boxen.length, 0)}</dd>` + per.map(([k, n]) => `<dt>${esc(k)}</dt><dd>${n}</dd>`).join('');
+  return f;
+}
+// ZIP ohne Kompression (Fotos sind schon JPEG)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files){
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files) { const name = enc.encode(f.name), data = f.data, crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length; }
+  const cs = central.reduce((a, u) => a + u.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type:'application/zip'});
+}
+async function exportC(){
+  const f = await allFotos(); if (!f.length) { toast('Noch keine Fotos gesammelt'); return null; }
+  const enc = new TextEncoder(), files = [], q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+  for (const x of f) { files.push({name:`images/${x.id}.jpg`, data:new Uint8Array(await x.bild.arrayBuffer())});
+    files.push({name:`labels/${x.id}.txt`, data:enc.encode(x.boxen.map(b => [b.k, b.cx, b.cy, b.w, b.h].map((v, i) => i ? v.toFixed(6) : v).join(' ')).join('\n'))}); }
+  files.push({name:'data.yaml', data:enc.encode(`# Truck Damage Check – Trainingsdaten (YOLO-Format)\npath: .\ntrain: images\nval: images\nnc: ${KLASSEN.length}\nnames: [${KLASSEN.map(k => `'${k}'`).join(', ')}]\n`)});
+  files.push({name:'fotos.csv', data:enc.encode(['datei;zeit;kennzeichen;pruefer;breite;hoehe;schaeden'].concat(f.map(x => [x.id + '.jpg', x.zeit, x.kennzeichen, x.pruefer, x.w, x.h, x.boxen.map(b => KLASSEN[b.k]).join(', ')].map(q).join(';'))).join('\n'))});
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return new File([zip(files)], `Schadensfotos_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${f.length}.zip`, {type:'application/zip'});
+}
+$('#c-export').onclick = async () => { const z = await exportC(); if (!z) return; const u = URL.createObjectURL(z), a = document.createElement('a'); a.href = u; a.download = z.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+$('#c-share').onclick = async () => { const z = await exportC(); if (!z) return; try { if (navigator.canShare && navigator.canShare({files:[z]})) await navigator.share({files:[z], title:z.name}); else toast('Teilen geht hier nicht, bitte herunterladen'); } catch (e) { if (e.name !== 'AbortError') toast('Teilen nicht möglich'); } };
+$('#c-clear').onclick = async () => { const b = $('#c-clear'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich alle Fotos löschen?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Sammlung leeren'; }, 3000); return; }
+  await tx('readwrite', st => st.clear()); delete b.dataset.sure; b.textContent = 'Sammlung leeren'; statsC(); toast('Sammlung geleert'); };
+$('#c-save').onclick = () => saveC(false); $('#c-none').onclick = () => saveC(true);
+$('#c-undo').onclick = () => { if (cur && cur.boxes.length) { cur.boxes.pop(); paintC(); } };
+$('#c-skip').onclick = () => nextC();
+$('#c-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadC(f); });
+$('#c-file').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) { queue = fs.slice(1); loadC(fs[0]); } });
+statsC();
+window.TruckDamageCheck && (window.TruckDamageCheck.trainingsdaten = exportC);
+
 // ---------- Ansichten ----------
-function route(){ let v = (location.hash || '').slice(1); if (!['schaden','schnittstelle'].includes(v)) v = 'schaden';
+function route(){ let v = (location.hash || '').slice(1); if (!['schaden','sammeln','schnittstelle'].includes(v)) v = 'schaden';
   document.querySelectorAll('main>section').forEach(s => s.hidden = s.id !== 'v-' + v);
   document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current')); if (v !== 'schaden') stopLive(); }
 addEventListener('hashchange', route); route();
