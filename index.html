@@ -130,6 +130,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
       <div id="kz-out" class="hint" style="margin:0"></div></div>
     <label class="f">Fahrer / Prüfer<input id="pr" autocomplete="name"></label>
   </div>
+  <div style="margin-top:12px"><p class="hint" style="margin:0 0 6px">Fahrzeugart</p><div class="chips" id="s-fz"></div></div>
   <div id="known"></div>
   <div class="capture">
     <label class="btn file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="s-cam"></label>
@@ -390,7 +391,7 @@ async function startLive(){
 function stopLive(){ if (!liveOn) return; liveOn = false; stream && stream.getTracks().forEach(t => t.stop()); stream = null; $('#s-live').textContent = 'Live-Kamera'; }
 $('#s-live').onclick = startLive;
 
-function protokoll(){ save(); return {modul:'truck-damage-check', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: lastVehicle?.fahrzeug || null,
+function protokoll(){ save(); return {modul:'truck-damage-check', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: fzArt || null,
   schaeden: S.schaeden.map((d,i) => ({nr:i+1, art:d.art, schwere:d.schwere, bauteil:d.bauteil, position:d.position, notiz:d.notiz, zeit:d.zeit, foto:d.foto})),
   hinweis:'Schadstellen und Bauteile manuell markiert, Kennzeichen lokal per Texterkennung gelesen.'}; }
 function protokollText(){ const p = protokoll(); return [`Schadensprotokoll ${p.kennzeichen || '(ohne Kennzeichen)'} – ${stamp()}`, p.pruefer ? `Prüfer: ${p.pruefer}` : '', ...(p.schaeden.length ? p.schaeden.map(d => `${d.nr}. ${d.art} (${d.schwere}) an ${d.bauteil}, ${d.position}${d.notiz ? ' – ' + d.notiz : ''} [${d.zeit}]`) : ['Keine Schäden erfasst.'])].filter(Boolean).join('\n'); }
@@ -398,7 +399,7 @@ $('#s-txt').onclick = () => copy(protokollText());
 $('#s-json').onclick = () => copy(JSON.stringify(protokoll(), null, 2));
 $('#s-send').onclick = () => deliver(protokoll());
 $('#s-new').onclick = () => { if (S.schaeden.length && !$('#s-new').dataset.sure) { $('#s-new').dataset.sure = 1; $('#s-new').textContent = 'Wirklich alles leeren?'; setTimeout(() => { delete $('#s-new').dataset.sure; $('#s-new').textContent = 'Neues Fahrzeug'; }, 3000); return; }
-  S = {kz:'', pr:S.pr, schaeden:[]}; $('#kz').value = ''; save(); shot = null; lastVehicle = null; $('#s-info').textContent = ''; $('#s-stage').innerHTML = '<div class="empty">Noch kein Foto.</div>'; renderList(); delete $('#s-new').dataset.sure; $('#s-new').textContent = 'Neues Fahrzeug'; };
+  S = {kz:'', pr:S.pr, schaeden:[]}; fzArt = null; fzChips(); $('#kz').value = ''; save(); shot = null; lastVehicle = null; $('#s-info').textContent = ''; $('#s-stage').innerHTML = '<div class="empty">Noch kein Foto.</div>'; renderList(); delete $('#s-new').dataset.sure; $('#s-new').textContent = 'Neues Fahrzeug'; };
 renderList();
 
 const clean = r => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_')));
@@ -653,7 +654,11 @@ window.TruckDamageCheck && (window.TruckDamageCheck.trainingsdaten = exportC);
 const SB_URL = 'https://toackwoyfmcmagmbpqxy.supabase.co', SB_KEY = 'sb_publishable_kh10_QEsMt8OB14pgsV0mg_REMIVw3m';
 const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, detectSessionInUrl:true}}) : null;
 let user = null, rolle = null;
-const normKz = s => String(s || '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*-\s*/g, '-').trim();
+const normKz = s => { const k = String(s || '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*-\s*/g, '-').trim(), m = k.match(/^([A-ZÄÖÜ]{1,3})-([A-Z]{1,2}) ?(\d{1,4}[EH]?)$/); return m ? `${m[1]}-${m[2]} ${m[3]}` : k; };
+const FZ_ARTEN = ['LKW / Zugmaschine', 'Trailer / Auflieger', 'Transporter'];
+let fzArt = S.fz || null, fzDb = null;
+function fzChips(){ chips($('#s-fz'), FZ_ARTEN, v => { fzArt = v; S.fz = v; save(); }); $('#s-fz').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === fzArt)); }
+fzChips();
 async function profilLaden(){
   const { data } = sb ? await sb.auth.getSession() : {data:{}}; user = data && data.session ? data.session.user : null; rolle = null;
   if (user) { const r = await sb.from('profile').select('name, rolle').eq('id', user.id).maybeSingle(); rolle = r.data ? r.data.rolle : 'fahrer'; kontoName = (r.data && r.data.name && !r.data.name.includes('@')) ? r.data.name : nameAusMail(user.email); } else kontoName = '';
@@ -695,7 +700,9 @@ if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SI
 async function signierteUrls(pfade){ if (!pfade.length) return {}; const { data } = await sb.storage.from('schadensfotos').createSignedUrls(pfade, 3600); const m = {}; (data || []).forEach(d => { if (d.signedUrl) m[d.path] = d.signedUrl; }); return m; }
 let knownT; $('#kz').addEventListener('input', () => { clearTimeout(knownT); knownT = setTimeout(bekannteSchaeden, 600); });
 async function bekannteSchaeden(){
-  const el = $('#known'), kz = normKz($('#kz').value); if (!sb || !user || kz.length < 4) { el.innerHTML = ''; return; }
+  const el = $('#known'), kz = normKz($('#kz').value); fzDb = null; if (!sb || !user || kz.length < 4) { el.innerHTML = ''; return; }
+  const fv = (await sb.from('fahrzeuge').select('id, typ').eq('kennzeichen', kz).maybeSingle()).data; fzDb = fv;
+  if (fv && fv.typ !== 'unklar' && fzArt !== fv.typ) { fzArt = fv.typ; S.fz = fv.typ; save(); fzChips(); }
   const { data, error } = await sb.from('schaeden_uebersicht').select('*').eq('kennzeichen', kz).neq('status', 'geschlossen').order('gemeldet_am', {ascending:false});
   if (error) { el.innerHTML = ''; return; }
   if (!data.length) { el.innerHTML = `<p class="hint">Für ${esc(kz)} sind noch keine offenen Schäden gemeldet.</p>`; return; }
@@ -709,12 +716,12 @@ async function anWerkstatt(){
   if (!sb) { toast('Keine Verbindung zur Datenbank'); return; }
   if (!user) { toast('Bitte zuerst oben anmelden'); $('#acct').scrollIntoView({behavior:'smooth'}); return; }
   const kz = normKz($('#kz').value), offen = S.schaeden.filter(d => !d.gesendet);
-  if (!kz) { toast('Bitte Kennzeichen angeben'); return; } if (!offen.length) { toast('Keine neuen Schäden zum Senden'); return; }
+  if (!kz) { toast('Bitte Kennzeichen angeben'); return; } if (!fzArt) { toast('Bitte Fahrzeugart wählen'); $('#s-fz').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!offen.length) { toast('Keine neuen Schäden zum Senden'); return; }
   const b = $('#s-db'); b.disabled = true; b.textContent = 'Wird gesendet …';
   try {
-    let { data: fz } = await sb.from('fahrzeuge').select('id').eq('kennzeichen', kz).maybeSingle();
-    if (!fz) { const typ = /lkw|truck|zugmaschine/i.test(lastVehicle?.fahrzeug || '') ? 'LKW / Zugmaschine' : 'unklar';
-      const r = await sb.from('fahrzeuge').insert({kennzeichen: kz, typ}).select('id').single(); if (r.error) throw r.error; fz = r.data; }
+    let { data: fz } = await sb.from('fahrzeuge').select('id, typ').eq('kennzeichen', kz).maybeSingle();
+    if (!fz) { const r = await sb.from('fahrzeuge').insert({kennzeichen: kz, typ: fzArt}).select('id').single(); if (r.error) throw r.error; fz = r.data; }
+    else if (fz.typ === 'unklar') await sb.from('fahrzeuge').update({typ: fzArt}).eq('id', fz.id);
     const hochgeladen = new Map();
     for (const d of offen) {
       const r = await sb.from('schaeden').insert({fahrzeug_id: fz.id, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}).select('id').single();
@@ -731,13 +738,15 @@ async function anWerkstatt(){
 }
 $('#s-db').onclick = anWerkstatt;
 // Werkstatt-Ansicht (live)
-let wDaten = [], wUrls = {}, wFotos = [], liveKanal = null;
+let wDaten = [], wUrls = {}, wFotos = [], wNamen = {}, liveKanal = null;
 async function werkstattLaden(){
   const out = $('#w-out'); if (!sb || !user) { out.innerHTML = '<p class="hint">Bitte im Reiter „Schäden“ oben anmelden.</p>'; return; }
   if (rolle !== 'werkstatt' && rolle !== 'admin') { out.innerHTML = '<p class="hint">Diese Ansicht ist für die Werkstatt. Ihr Konto hat die Rolle „Fahrer“.</p>'; return; }
   let q = sb.from('schaeden_uebersicht').select('*').order('kennzeichen').order('gemeldet_am', {ascending:false});
   const f = $('#w-filter').value; if (f === 'offen') q = q.eq('werkstatt_entscheidung', 'offen'); if (f === 'aktiv') q = q.neq('status', 'geschlossen');
   const { data, error } = await q; if (error) { out.innerHTML = `<p class="hint">Fehler: ${esc(error.message)}</p>`; return; }
+  const ids = [...new Set(data.map(d => d.gemeldet_von).filter(Boolean))];
+  wNamen = {}; if (ids.length) ((await sb.from('profile').select('id, name').in('id', ids)).data || []).forEach(p => wNamen[p.id] = p.name);
   wDaten = data; wFotos = data.length ? ((await sb.from('schaden_fotos').select('schaden_id, pfad').in('schaden_id', data.map(d => d.id))).data || []) : []; wUrls = await signierteUrls(wFotos.map(x => x.pfad));
   werkstattZeigen();
   if (!liveKanal) liveKanal = sb.channel('schaeden-live').on('postgres_changes', {event:'*', schema:'public', table:'schaeden'}, () => { if (location.hash === '#werkstatt') werkstattLaden(); }).subscribe();
@@ -746,16 +755,18 @@ function werkstattZeigen(){
   const such = normKz($('#w-such').value), list = wDaten.filter(d => !such || d.kennzeichen.includes(such)), out = $('#w-out');
   if (!list.length) { out.innerHTML = '<p class="hint">Keine Schäden in dieser Ansicht.</p>'; return; }
   const gruppen = {}; list.forEach(d => (gruppen[d.kennzeichen] = gruppen[d.kennzeichen] || []).push(d));
-  out.innerHTML = Object.entries(gruppen).map(([kz, ds]) => `<h3>${esc(kz)} <small class="hint">${esc(ds[0].fahrzeug_typ)} · ${ds.length} Schäden${ds.some(d => !d.fahrzeug_nutzbar) ? ' · <b style="color:var(--bad)">nicht nutzbar gemeldet</b>' : ''}</small></h3>
+  out.innerHTML = Object.entries(gruppen).map(([kz, ds]) => `<h3>${esc(kz)} <small class="hint"><select data-fz="${ds[0].fahrzeug_id}" aria-label="Fahrzeugart" style="font:inherit;font-size:14px;min-height:30px;padding:2px 6px;border-radius:8px;width:auto">${['unklar'].concat(FZ_ARTEN).map(t => `<option value="${esc(t)}"${ds[0].fahrzeug_typ === t ? ' selected' : ''}>${t === 'unklar' ? 'Fahrzeugart offen' : esc(t)}</option>`).join('')}</select> · ${ds.length} ${ds.length === 1 ? 'Schaden' : 'Schäden'}${ds.some(d => !d.fahrzeug_nutzbar) ? ' · <b style="color:var(--bad)">nicht nutzbar gemeldet</b>' : ''}</small></h3>
     ${ds.map(d => { const fs = wFotos.filter(x => x.schaden_id === d.id);
       return `<div class="panel" data-id="${d.id}" style="margin-top:8px">
         <div style="display:flex;gap:12px;flex-wrap:wrap">${fs.map(x => wUrls[x.pfad] ? `<a href="${esc(wUrls[x.pfad])}" target="_blank" rel="noopener"><img alt="" src="${esc(wUrls[x.pfad])}" style="width:96px;height:96px;object-fit:cover;border-radius:10px"></a>` : '').join('')}
         <div style="flex:1 1 200px"><b>${esc(d.art)}${d.bauteil ? ' · ' + esc(d.bauteil) : ''}</b> <small class="hint">${esc(d.schwere || '')}</small><br>
-        <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}</small></div></div>
+        <small class="hint">${new Date(d.gemeldet_am).toLocaleString('de-DE')}${wNamen[d.gemeldet_von] ? ' · ' + esc(wNamen[d.gemeldet_von]) : ''} · ${d.fahrzeug_nutzbar ? 'weiter nutzbar' : '<b style="color:var(--bad)">nicht nutzbar</b>'}${d.position ? ' · ' + esc(d.position) : ''}${d.notiz ? ' · „' + esc(d.notiz) + '“' : ''}</small></div></div>
         <div class="chips">${['reparieren','belassen','offen'].map(e => `<button type="button" data-e="${e}" aria-pressed="${d.werkstatt_entscheidung === e}">${e === 'belassen' ? 'erst mal belassen' : e}</button>`).join('')}</div>
         <div class="row"><label class="f" style="flex:1 1 160px">Stand<select data-s>${['gemeldet','in_reparatur','repariert','geschlossen'].map(x => `<option value="${x}"${d.status === x ? ' selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
         <label class="f" style="flex:2 1 220px">Notiz Werkstatt<input data-n value="${esc(d.werkstatt_notiz || '')}"></label></div></div>`; }).join('')}`).join('');
 }
+$('#w-out').addEventListener('change', async e => { const sel = e.target.closest('[data-fz]'); if (!sel) return;
+  const { error } = await sb.from('fahrzeuge').update({typ: sel.value}).eq('id', sel.dataset.fz); if (error) toast('Fehler: ' + error.message); else { toast('Gespeichert'); werkstattLaden(); } });
 $('#w-out').addEventListener('click', async e => { const b = e.target.closest('[data-e]'); if (!b) return; const id = b.closest('[data-id]').dataset.id;
   const { error } = await sb.from('schaeden').update({werkstatt_entscheidung: b.dataset.e}).eq('id', id); if (error) toast('Fehler: ' + error.message); else { toast('Gespeichert'); werkstattLaden(); } });
 $('#w-out').addEventListener('change', async e => { const box = e.target.closest('[data-id]'); if (!box) return; const id = box.dataset.id;
