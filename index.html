@@ -163,6 +163,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <h3>Protokoll <span id="s-count"></span></h3>
   <ul class="list" id="s-list"></ul>
   <p class="hint" id="s-empty">Noch keine neuen Schäden zu diesem Kennzeichen erfasst.</p>
+  <p class="hint" id="s-ws" hidden style="color:var(--y);font-weight:500"></p>
   <div class="actions">
     <button class="pri" id="s-db" type="button">An Werkstatt senden</button>
     <button id="s-send" type="button">Protokoll übergeben</button>
@@ -359,10 +360,10 @@ function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); sto
 ['input','change'].forEach(ev => { $('#kz').addEventListener(ev, save); $('#pr').addEventListener(ev, save); }); $('#pr').addEventListener('input', () => { $('#pr').dataset.auto = '0'; });
 function thumb(canvas, x, y){ const c = document.createElement('canvas'), s = 160; c.width = c.height = s; const W = canvas.width, H = canvas.height, side = Math.min(W,H)*.35, cx = x/1000*W, cy = y/1000*H; c.getContext('2d').drawImage(canvas, Math.max(0,Math.min(W-side,cx-side/2)), Math.max(0,Math.min(H-side,cy-side/2)), side, side, 0, 0, s, s); return c.toDataURL('image/jpeg', .7); }
 function kzKey(s){ return String(s || '').toUpperCase().replace(/[^A-ZÄÖÜ0-9]/g, ''); }
-function sichtbar(d){ return !d.gesendet && (!d.kz || kzKey(d.kz) === kzKey($('#kz').value)); } // nur Schäden zum eingegebenen Kennzeichen
+function sichtbar(d){ return !d.gesendet && (!!d.wartet || !d.kz || kzKey(d.kz) === kzKey($('#kz').value)); } // nur Schäden zum eingegebenen Kennzeichen
 function renderList(){
   const L = S.schaeden.map((d, i) => [d, i]).filter(([d]) => sichtbar(d)); $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
-  $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.gesendet ? ' · <b style="color:var(--ok)">an Werkstatt gesendet</b>' : ''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+  $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.wartet ? ` · <b style="color:var(--y)">${esc(d.wartet.kz)}: wartet auf Netz, wird automatisch gesendet</b>` : ''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
 }
 $('#s-list').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; S.schaeden.splice(+b.dataset.del, 1); save(); renderList(); redrawShot(); };
 function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1})); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, [], marks); c.onclick = tap; }
@@ -376,7 +377,7 @@ $('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redraw
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
-  S.schaeden.push({kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
+  S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
   $('#s-panel').hidden = true; renderList(); redrawShot(); toast('Schaden übernommen');
 };
@@ -385,7 +386,7 @@ async function analyseVehicle(src){
   if (src instanceof Blob && src.type && !src.type.startsWith('image/')) { toast('Bitte ein Foto wählen'); return; }
   try {
     const c = rasterize(await toImage(src), 1600).canvas;
-    shot = {id: Date.now(), canvas: c, objs: []}; fotoSpeicher.set(shot.id, c); lastVehicle = null;
+    shot = {id: Date.now(), canvas: c, objs: []}; fotoSpeicher.set(shot.id, c); fotoAblegen(shot.id, c); lastVehicle = null;
     $('#s-info').textContent = 'Jetzt auf die Schadstelle tippen.'; redrawShot();
     if (!$('#kz').value.trim()) c.toBlob(b => b && readPlate(b, true), 'image/jpeg', .92);
   } catch (e) { $('#s-info').textContent = 'Foto konnte nicht geöffnet werden: ' + e.message; }
@@ -677,7 +678,7 @@ fzChips();
 async function profilLaden(){
   const { data } = sb ? await sb.auth.getSession() : {data:{}}; user = data && data.session ? data.session.user : null; rolle = null;
   if (user) { const r = await sb.from('profile').select('name, rolle').eq('id', user.id).maybeSingle(); rolle = r.data ? r.data.rolle : 'fahrer'; kontoName = (r.data && r.data.name && !r.data.name.includes('@')) ? r.data.name : nameAusMail(user.email); } else kontoName = '';
-  kontoZeigen(); bekannteSchaeden();
+  kontoZeigen(); bekannteSchaeden(); senden();
 }
 const nameAusMail = m => String(m || '').split('@')[0].split(/[._]+/).filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join(' ');
 let kontoName = '';
@@ -713,10 +714,11 @@ function kontoZeigen(){
 if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(profilLaden, 0); });
 // Bereits gemeldete Schäden am Fahrzeug (für den Fahrer)
 async function signierteUrls(pfade){ if (!pfade.length) return {}; const { data } = await sb.storage.from('schadensfotos').createSignedUrls(pfade, 3600); const m = {}; (data || []).forEach(d => { if (d.signedUrl) m[d.path] = d.signedUrl; }); return m; }
-let knownT; function kzGeaendert(){ renderList(); redrawShot(); clearTimeout(knownT); knownT = setTimeout(bekannteSchaeden, 400); }
+function kzWechsel(){ const kz = normKz($('#kz').value); if (kz !== letzteKz) { letzteKz = kz; kBekannt = null; bereich = null; zonenSeite = null; zonenZeigen(); zeigeBekannte(); } }
+let knownT; function kzGeaendert(){ kzWechsel(); renderList(); redrawShot(); clearTimeout(knownT); knownT = setTimeout(bekannteSchaeden, 400); }
 $('#kz').addEventListener('input', kzGeaendert);
 async function bekannteSchaeden(){
-  const el = $('#known'), kz = normKz($('#kz').value); fzDb = null; if (!kBekannt || kBekannt.kz !== kz) { kBekannt = null; bereich = null; zonenSeite = null; zonenZeigen(); } if (!sb || !user || kz.length < 4) { el.innerHTML = ''; return; }
+  const el = $('#known'), kz = normKz($('#kz').value); fzDb = null; kzWechsel(); if (!sb || !user || kz.length < 4) { el.innerHTML = ''; return; }
   const fv = (await sb.from('fahrzeuge').select('id, typ').eq('kennzeichen', kz).maybeSingle()).data; fzDb = fv;
   if (fv && fv.typ !== 'unklar' && fzArt !== fv.typ) { fzArt = fv.typ; S.fz = fv.typ; save(); fzChips(); }
   const { data, error } = await sb.from('schaeden_uebersicht').select('*').eq('kennzeichen', kz).neq('status', 'geschlossen').order('gemeldet_am', {ascending:false});
@@ -740,7 +742,7 @@ const ZONEN = {
   'Trailer / Auflieger': [['Stirnwand vorne'], ['Linke Seite', 1], ['Rechte Seite', 1], ['Heck / Türen'], ['Dach'], ['Unten / Unterfahrschutz']],
   _: [['Front'], ['Linke Seite', 1], ['Rechte Seite', 1], ['Heck'], ['Dach'], ['Unten']] };
 const DRITTEL = ['vorne', 'Mitte', 'hinten'];
-let bereich = null, zonenSeite = null, kBekannt = null;
+let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null;
 function zonenZeigen(){
   const box = $('#bereich-box'), Z = ZONEN[fzArt] || ZONEN._, offen = (kBekannt && kBekannt.data) || [];
   const zahl = pre => { const n = offen.filter(d => d.bereich && (d.bereich === pre || d.bereich.startsWith(pre + ' · '))).length; return n ? `<small class="hat">${n} gemeldet</small>` : '<small>&nbsp;</small>'; };
@@ -754,31 +756,54 @@ $('#bereich-box').addEventListener('click', e => { const b = e.target.closest('[
   zonenZeigen(); zeigeBekannte(); });
 zonenZeigen();
 // Meldung senden
-async function anWerkstatt(){
-  if (!sb) { toast('Keine Verbindung zur Datenbank'); return; }
-  if (!user) { toast('Bitte zuerst oben anmelden'); $('#acct').scrollIntoView({behavior:'smooth'}); return; }
-  const kz = normKz($('#kz').value), offen = S.schaeden.filter(d => sichtbar(d));
-  if (!kz) { toast('Bitte Kennzeichen angeben'); return; } if (!fzArt) { toast('Bitte Fahrzeugart wählen'); $('#s-fz').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!offen.length) { toast('Keine neuen Schäden zum Senden'); return; }
-  const b = $('#s-db'); b.disabled = true; b.textContent = 'Wird gesendet …';
-  try {
-    let { data: fz } = await sb.from('fahrzeuge').select('id, typ').eq('kennzeichen', kz).maybeSingle();
-    if (!fz) { const r = await sb.from('fahrzeuge').insert({kennzeichen: kz, typ: fzArt}).select('id').single(); if (r.error) throw r.error; fz = r.data; }
-    else if (fz.typ === 'unklar') await sb.from('fahrzeuge').update({typ: fzArt}).eq('id', fz.id);
-    const hochgeladen = new Map();
-    for (const d of offen) {
-      const r = await sb.from('schaeden').insert({fahrzeug_id: fz.id, bereich: d.bereich || null, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}).select('id').single();
-      if (r.error) throw r.error;
-      let pfad = hochgeladen.get(d.foto_id);
-      if (!pfad) { const c = fotoSpeicher.get(d.foto_id); const blob = c ? await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85)) : await (await fetch(d.foto)).blob();
-        pfad = `${fz.id}/${crypto.randomUUID()}.jpg`; const u = await sb.storage.from('schadensfotos').upload(pfad, blob, {contentType:'image/jpeg'}); if (u.error) throw u.error; hochgeladen.set(d.foto_id, pfad); }
-      const rr = await sb.from('schaden_fotos').insert({schaden_id: r.data.id, pfad, rahmen: {x: d.x / 1000, y: d.y / 1000}}); if (rr.error) throw rr.error;
-      d.gesendet = true; d.kz = kz; save();
-    }
-    S.schaeden = S.schaeden.filter(d => !d.gesendet); save();
-    renderList(); toast(`${offen.length} Schaden${offen.length > 1 ? 'meldungen' : 'meldung'} an die Werkstatt gesendet`); bekannteSchaeden();
-  } catch (e) { toast('Senden fehlgeschlagen: ' + (e.message || e)); }
-  b.disabled = false; b.textContent = 'An Werkstatt senden';
+// Fotos für die Warteschlange dauerhaft ablegen (IndexedDB), damit sie auch nach Neustart ohne Netz erhalten bleiben
+const wsDb = (() => { let p; return () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('truckdamage-warteschlange', 1); r.onupgradeneeded = () => r.result.createObjectStore('fotos'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
+const wsTx = async (mode, fn) => { const d = await wsDb(); return new Promise((res, rej) => { const t = d.transaction('fotos', mode), r = fn(t.objectStore('fotos')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+function fotoAblegen(id, c){ c.toBlob(b => { if (b) wsTx('readwrite', st => st.put(b, id)).catch(() => {}); }, 'image/jpeg', 0.85); }
+async function fotoHolen(d){ const c = fotoSpeicher.get(d.foto_id); if (c) return new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+  try { const b = await wsTx('readonly', st => st.get(d.foto_id)); if (b) return b; } catch {} return (await fetch(d.foto)).blob(); }
+// „An Werkstatt senden“: Schäden kommen in die Warteschlange und gehen raus, sobald Netz und Anmeldung da sind
+function anWerkstatt(){
+  const kz = normKz($('#kz').value), neu = S.schaeden.filter(d => sichtbar(d) && !d.wartet);
+  if (!kz) { toast('Bitte Kennzeichen angeben'); return; } if (!fzArt) { toast('Bitte Fahrzeugart wählen'); $('#s-fz').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!neu.length) { toast('Keine neuen Schäden zum Senden'); return; }
+  neu.forEach(d => { d.uid = d.uid || crypto.randomUUID(); d.kz = kz; d.wartet = {kz, typ: fzArt}; }); save(); renderList();
+  if (!sb || !navigator.onLine) toast('Kein Netz: gespeichert, wird automatisch gesendet'); else if (!user) { toast('Gespeichert. Bitte oben anmelden, dann wird gesendet'); $('#acct').scrollIntoView({behavior:'smooth'}); }
+  senden(true);
 }
+let sendetGerade = false;
+async function senden(laut){
+  const warte = S.schaeden.filter(d => d.wartet && !d.gesendet); wsInfo();
+  if (!warte.length || sendetGerade || !sb || !user || !navigator.onLine) return;
+  sendetGerade = true; const b = $('#s-db'); b.disabled = true; b.textContent = 'Wird gesendet …'; let n = 0;
+  try {
+    const gruppen = {}; warte.forEach(d => (gruppen[d.wartet.kz] = gruppen[d.wartet.kz] || []).push(d));
+    for (const [kz, ds] of Object.entries(gruppen)) {
+      let { data: fz, error: fe } = await sb.from('fahrzeuge').select('id, typ').eq('kennzeichen', kz).maybeSingle(); if (fe) throw fe;
+      if (!fz) { const r = await sb.from('fahrzeuge').insert({kennzeichen: kz, typ: ds[0].wartet.typ}).select('id, typ').single(); if (r.error) throw r.error; fz = r.data; }
+      else if (fz.typ === 'unklar') await sb.from('fahrzeuge').update({typ: ds[0].wartet.typ}).eq('id', fz.id);
+      for (const d of ds) {
+        // feste ID: wird ein Versuch unterbrochen, entsteht beim nächsten keine doppelte Meldung
+        const da = (await sb.from('schaeden').select('id').eq('id', d.uid).maybeSingle()).data;
+        if (!da) { const r = await sb.from('schaeden').insert({id: d.uid, fahrzeug_id: fz.id, bereich: d.bereich || null, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}); if (r.error) throw r.error; }
+        const pfad = `${fz.id}/${d.foto_id}.jpg`;
+        const u = await sb.storage.from('schadensfotos').upload(pfad, await fotoHolen(d), {contentType:'image/jpeg'});
+        if (u.error && !/exist|duplicate/i.test(u.error.message || '')) throw u.error;
+        const fv = (await sb.from('schaden_fotos').select('schaden_id').eq('schaden_id', d.uid).limit(1)).data;
+        if (!fv || !fv.length) { const rr = await sb.from('schaden_fotos').insert({schaden_id: d.uid, pfad, rahmen: {x: d.x / 1000, y: d.y / 1000}}); if (rr.error) throw rr.error; }
+        d.gesendet = true; n++; save();
+      }
+    }
+  } catch (e) { if (laut) toast(navigator.onLine ? 'Senden unterbrochen, neuer Versuch folgt: ' + (e.message || e) : 'Kein Netz: wird automatisch gesendet'); }
+  const rest = new Set(S.schaeden.filter(d => !d.gesendet).map(d => d.foto_id));
+  for (const d of S.schaeden.filter(d => d.gesendet)) if (!rest.has(d.foto_id)) wsTx('readwrite', st => st.delete(d.foto_id)).catch(() => {});
+  S.schaeden = S.schaeden.filter(d => !d.gesendet); save(); renderList();
+  if (n) { toast(`${n} Schaden${n > 1 ? 'meldungen' : 'meldung'} an die Werkstatt gesendet`); bekannteSchaeden(); }
+  sendetGerade = false; b.disabled = false; b.textContent = 'An Werkstatt senden'; wsInfo();
+}
+function wsInfo(){ const n = S.schaeden.filter(d => d.wartet && !d.gesendet).length, el = $('#s-ws'); if (!el) return;
+  el.hidden = !n; el.textContent = n ? `${n} ${n > 1 ? 'Schäden warten' : 'Schaden wartet'} auf das Senden${navigator.onLine ? (user ? ' …' : ' (bitte anmelden)') : ' (kein Netz, geht automatisch raus)'}` : ''; }
+addEventListener('online', () => senden(true)); addEventListener('offline', wsInfo);
+setInterval(() => senden(false), 60000); wsInfo();
 $('#s-db').onclick = anWerkstatt;
 // Werkstatt-Ansicht (live)
 let wDaten = [], wUrls = {}, wFotos = [], wNamen = {}, liveKanal = null;
