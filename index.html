@@ -364,6 +364,7 @@ $('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redraw
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
+  bereichBenutzt = true;
   S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
   $('#s-panel').hidden = true; renderList(); redrawShot(); toast('Schaden übernommen');
@@ -374,7 +375,9 @@ async function analyseVehicle(src){
   try {
     const c = rasterize(await toImage(src), 1600).canvas;
     shot = {id: Date.now(), canvas: c, objs: []}; fotoSpeicher.set(shot.id, c); fotoAblegen(shot.id, c); lastVehicle = null;
-    $('#s-info').textContent = 'Jetzt auf die Schadstelle tippen.'; redrawShot();
+    // Neues Foto für einen neuen Schaden: war der Bereich schon für einen Schaden vergeben, neu wählen lassen
+    if (bereichBenutzt) { bereich = null; zonenSeite = null; bereichBenutzt = false; zonenZeigen(); zeigeBekannte(); }
+    $('#s-info').innerHTML = bereich ? 'Jetzt auf die Schadstelle tippen.' : 'Jetzt oben bei „Wo ist der Schaden?“ den Bereich wählen und dann auf die Schadstelle tippen.'; redrawShot();
     if (!$('#kz').value.trim()) c.toBlob(b => b && readPlate(b, true), 'image/jpeg', .92);
   } catch (e) { $('#s-info').textContent = 'Foto konnte nicht geöffnet werden: ' + e.message; }
 }
@@ -793,7 +796,7 @@ function zonenBild(name){
   const tf = rechts ? `matrix(-1 0 0 -1 ${x0 + x1} 210)` : 'matrix(1 0 0 -1 0 210)'; // Front links: rechte Seite gespiegelt
   return `<svg class="zs" viewBox="${x0} 4 ${x1 - x0} 162" aria-hidden="true"><g transform="${tf}">${aus}<path d="${form}" class="fz"/>${r ? `<clipPath id="${id}"><path d="${form}"/></clipPath><rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="hl" clip-path="url(#${id})"/>` : ''}</g></svg>`;
 }
-let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null;
+let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null, bereichBenutzt = false;
 function zonenZeigen(){
   const box = $('#bereich-box'), Z = ZONEN[fzArt] || ZONEN._, offen = (kBekannt && kBekannt.data) || [];
   const zahl = pre => { const n = offen.filter(d => d.bereich && (d.bereich === pre || d.bereich.startsWith(pre + ' · '))).length; return n ? `<small class="hat">${n} gemeldet</small>` : '<small>&nbsp;</small>'; };
@@ -804,6 +807,7 @@ function zonenZeigen(){
 }
 $('#bereich-box').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
   if (b.dataset.t) { zonenSeite = z; bereich = null; } else { bereich = z; if (!z.includes(' · ')) zonenSeite = null; }
+  bereichBenutzt = false; if (shot && !shot.zusatz && bereich) $('#s-info').textContent = 'Jetzt auf die Schadstelle tippen.';
   zonenZeigen(); zeigeBekannte(); });
 zonenZeigen();
 // Meldung senden
