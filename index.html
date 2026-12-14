@@ -166,6 +166,9 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   </div>
   <div class="stage" id="s-stage"><div class="empty">Noch kein Foto. Tipp: ganzes Fahrzeug oder Fahrzeugseite aufnehmen.</div></div>
   <p class="hint" id="s-info"></p>
+  <div class="panel" id="s-zusatz" hidden style="margin-top:8px"><b id="s-zusatz-t">Weiteres Foto</b><p class="hint" style="margin:2px 0 10px">Stelle auf dem Foto antippen (optional), dann übernehmen.</p>
+    <div class="actions" style="margin:0"><button class="pri" id="s-zusatz-ok" type="button">Foto übernehmen</button><button id="s-zusatz-ab" type="button">Abbrechen</button></div></div>
+  <input type="file" id="s-extra" hidden>
   <div class="panel" id="s-panel" hidden>
     <div><p class="hint" style="margin:0 0 6px">Welches Bauteil?</p><div class="chips" id="s-bt"></div></div>
     <div><p class="hint" style="margin:0 0 6px">Art des Schadens</p><div class="chips" id="s-art"></div></div>
@@ -344,13 +347,16 @@ function kzKey(s){ return String(s || '').toUpperCase().replace(/[^A-ZÄÖÜ0-9]
 function sichtbar(d){ return !d.gesendet && (!!d.wartet || !d.kz || kzKey(d.kz) === kzKey($('#kz').value)); } // nur Schäden zum eingegebenen Kennzeichen
 function renderList(){
   const L = S.schaeden.map((d, i) => [d, i]).filter(([d]) => sichtbar(d)); $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
-  $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.wartet ? ` · <b style="color:var(--y)">${esc(d.wartet.kz)}: wartet auf Netz, wird automatisch gesendet</b>` : ''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+  $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.wartet ? ` · <b style="color:var(--y)">${esc(d.wartet.kz)}: wartet auf Netz, wird automatisch gesendet</b>` : ''}${(d.extra || []).length ? ` · <b>${d.extra.length + 1} Fotos</b>` : ''}</small></div><div style="display:flex;flex-direction:column;gap:6px"><button type="button" data-extra="${i}">+ Foto</button><button type="button" data-del="${i}">Löschen</button></div></li>`).join('');
 }
+$('#s-list').addEventListener('click', e => { const b = e.target.closest('[data-extra]'); if (!b) return; zusatzFuer = S.schaeden[+b.dataset.extra].uid; $('#s-extra').click(); });
 $('#s-list').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; S.schaeden.splice(+b.dataset.del, 1); save(); renderList(); redrawShot(); };
-function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1})); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, [], marks); c.onclick = tap; }
+function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1}));
+  S.schaeden.forEach((d, i) => (d.extra || []).forEach(f => { if (f.foto_id === shot.id && f.x != null) marks.push({x:f.x, y:f.y, n:i+1}); })); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, [], marks); c.onclick = tap; }
 function tap(e){
   if (!shot) return; const r = e.currentTarget.getBoundingClientRect();
   const x = Math.round((e.clientX - r.left)/r.width*1000), y = Math.round((e.clientY - r.top)/r.height*1000);
+  if (shot.zusatz) { sel = {x, y}; redrawShot(); return; }
   sel = {x, y, part: null}; if (!$('#s-bt').children.length) chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-panel').hidden = false; redrawShot();
   $('#s-panel').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
@@ -372,6 +378,20 @@ async function analyseVehicle(src){
     if (!$('#kz').value.trim()) c.toBlob(b => b && readPlate(b, true), 'image/jpeg', .92);
   } catch (e) { $('#s-info').textContent = 'Foto konnte nicht geöffnet werden: ' + e.message; }
 }
+// Weiteres Foto zu einem schon erfassten Schaden (anderer Winkel, Nahaufnahme), optional mit Markierung
+let zusatzFuer = null;
+$('#s-extra').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !zusatzFuer) return;
+  if (f.type && !f.type.startsWith('image/')) { toast('Bitte ein Foto wählen'); return; }
+  const uid = zusatzFuer; zusatzFuer = null; stopLive(); $('#s-panel').hidden = true; sel = null;
+  try { const c = rasterize(await toImage(f), 1600).canvas; shot = {id: Date.now(), canvas: c, objs: [], zusatz: uid}; fotoSpeicher.set(shot.id, c); fotoAblegen(shot.id, c); }
+  catch (err) { toast('Foto konnte nicht geöffnet werden'); return; }
+  const n = S.schaeden.findIndex(d => d.uid === uid) + 1, d = S.schaeden[n - 1];
+  $('#s-zusatz-t').textContent = `Weiteres Foto zu Schaden ${n}: ${d.art} · ${d.bauteil}`; $('#s-zusatz').hidden = false; $('#s-info').textContent = '';
+  redrawShot(); $('#s-stage').scrollIntoView({behavior:'smooth', block:'start'}); });
+$('#s-zusatz-ok').onclick = () => { if (!shot || !shot.zusatz) return; const d = S.schaeden.find(x => x.uid === shot.zusatz);
+  if (d) { d.extra = (d.extra || []).concat({foto_id: shot.id, x: sel ? sel.x : null, y: sel ? sel.y : null}); save(); }
+  shot.zusatz = null; sel = null; $('#s-zusatz').hidden = true; $('#s-info').textContent = 'Foto übernommen. Für einen neuen Schaden auf die Stelle tippen.'; renderList(); redrawShot(); toast('Weiteres Foto übernommen'); };
+$('#s-zusatz-ab').onclick = () => { if (shot) shot.zusatz = null; sel = null; $('#s-zusatz').hidden = true; redrawShot(); };
 let lastVehicle = null;
 const onPick = (inp, fn) => inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) fn(f); });
 onPick($('#s-cam'), analyseVehicle); onPick($('#s-file'), analyseVehicle);
@@ -782,8 +802,8 @@ zonenZeigen();
 const wsDb = (() => { let p; return () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('truckdamage-warteschlange', 1); r.onupgradeneeded = () => r.result.createObjectStore('fotos'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
 const wsTx = async (mode, fn) => { const d = await wsDb(); return new Promise((res, rej) => { const t = d.transaction('fotos', mode), r = fn(t.objectStore('fotos')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
 function fotoAblegen(id, c){ c.toBlob(b => { if (b) wsTx('readwrite', st => st.put(b, id)).catch(() => {}); }, 'image/jpeg', 0.85); }
-async function fotoHolen(d){ const c = fotoSpeicher.get(d.foto_id); if (c) return new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
-  try { const b = await wsTx('readonly', st => st.get(d.foto_id)); if (b) return b; } catch {} return (await fetch(d.foto)).blob(); }
+async function fotoHolen(d, fid = d.foto_id){ const c = fotoSpeicher.get(fid); if (c) return new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+  try { const b = await wsTx('readonly', st => st.get(fid)); if (b) return b; } catch {} if (fid !== d.foto_id) throw new Error('Zusatzfoto nicht mehr vorhanden'); return (await fetch(d.foto)).blob(); }
 // „An Werkstatt senden“: Schäden kommen in die Warteschlange und gehen raus, sobald Netz und Anmeldung da sind
 function anWerkstatt(){
   const kz = normKz($('#kz').value), neu = S.schaeden.filter(d => sichtbar(d) && !d.wartet);
@@ -807,17 +827,20 @@ async function senden(laut){
         // feste ID: wird ein Versuch unterbrochen, entsteht beim nächsten keine doppelte Meldung
         const da = (await sb.from('schaeden').select('id').eq('id', d.uid).maybeSingle()).data;
         if (!da) { const r = await sb.from('schaeden').insert({id: d.uid, fahrzeug_id: fz.id, bereich: d.bereich || null, art: d.art, bauteil: d.bauteil, schwere: d.schwere, position: d.position, notiz: d.notiz || null, fahrzeug_nutzbar: d.nutzbar !== false}); if (r.error) throw r.error; }
-        const pfad = `${fz.id}/${d.foto_id}.jpg`;
-        const u = await sb.storage.from('schadensfotos').upload(pfad, await fotoHolen(d), {contentType:'image/jpeg'});
-        if (u.error && !/exist|duplicate/i.test(u.error.message || '')) throw u.error;
-        const fv = (await sb.from('schaden_fotos').select('schaden_id').eq('schaden_id', d.uid).limit(1)).data;
-        if (!fv || !fv.length) { const rr = await sb.from('schaden_fotos').insert({schaden_id: d.uid, pfad, rahmen: {x: d.x / 1000, y: d.y / 1000}}); if (rr.error) throw rr.error; }
+        const da2 = new Set(((await sb.from('schaden_fotos').select('pfad').eq('schaden_id', d.uid)).data || []).map(x => x.pfad));
+        for (const f of [{foto_id: d.foto_id, x: d.x, y: d.y}].concat(d.extra || [])) {  // Hauptfoto und weitere Fotos
+          const pfad = `${fz.id}/${f.foto_id}.jpg`; if (da2.has(pfad)) continue;
+          let blob; try { blob = await fotoHolen(d, f.foto_id); } catch { continue; }
+          const u = await sb.storage.from('schadensfotos').upload(pfad, blob, {contentType:'image/jpeg'});
+          if (u.error && !/exist|duplicate/i.test(u.error.message || '')) throw u.error;
+          const rr = await sb.from('schaden_fotos').insert({schaden_id: d.uid, pfad, rahmen: f.x != null ? {x: f.x / 1000, y: f.y / 1000} : null}); if (rr.error) throw rr.error;
+        }
         d.gesendet = true; n++; save();
       }
     }
   } catch (e) { if (laut) toast(navigator.onLine ? 'Senden unterbrochen, neuer Versuch folgt: ' + (e.message || e) : 'Kein Netz: wird automatisch gesendet'); }
-  const rest = new Set(S.schaeden.filter(d => !d.gesendet).map(d => d.foto_id));
-  for (const d of S.schaeden.filter(d => d.gesendet)) if (!rest.has(d.foto_id)) wsTx('readwrite', st => st.delete(d.foto_id)).catch(() => {});
+  const ids = d => [d.foto_id].concat((d.extra || []).map(f => f.foto_id)), rest = new Set(S.schaeden.filter(d => !d.gesendet).flatMap(ids));
+  for (const d of S.schaeden.filter(d => d.gesendet)) for (const fid of ids(d)) if (!rest.has(fid)) wsTx('readwrite', st => st.delete(fid)).catch(() => {});
   S.schaeden = S.schaeden.filter(d => !d.gesendet); save(); renderList();
   if (n) { toast(`${n} Schaden${n > 1 ? 'meldungen' : 'meldung'} an die Werkstatt gesendet`); bekannteSchaeden(); }
   sendetGerade = false; b.disabled = false; b.textContent = 'An Werkstatt senden'; wsInfo();
