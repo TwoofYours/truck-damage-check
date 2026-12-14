@@ -62,7 +62,8 @@ button:disabled{opacity:.45;cursor:default}
 .capture>*{flex:1 1 160px;min-height:52px;font-weight:600}
 .file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0}
 .stage{position:relative;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);min-height:220px;display:grid;place-items:center;overflow:hidden}
-.stage canvas,.stage video{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.stage video{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.stage canvas{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100svh - 190px)}
 .stage .empty{color:var(--mute);padding:40px 24px;text-align:center;font-size:15px;max-width:42ch}
 .busy{position:absolute;left:12px;right:12px;bottom:12px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--ink);font-size:14px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);box-shadow:var(--sh)}
 .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
@@ -88,9 +89,10 @@ button:disabled{opacity:.45;cursor:default}
 .lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 .lbw{position:relative;display:inline-block;max-width:100%}.lbw img{display:block;max-width:100%;max-height:78vh;border-radius:8px}
 .dran{box-shadow:0 0 0 2px var(--y),0 0 0 6px color-mix(in srgb,var(--y) 18%,transparent);border-radius:14px;transition:box-shadow .25s}
-#s-panel .dran{background:color-mix(in srgb,var(--y) 6%,transparent);padding:8px;margin:-8px}
+#s-panel div.dran{background:color-mix(in srgb,var(--y) 6%,transparent);padding:8px;margin:-8px}
 .dran>.hint:first-child{color:var(--y);font-weight:600}
-button.dran{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--y)}
+button.dran{box-shadow:0 0 0 3px color-mix(in srgb,var(--y) 35%,transparent);animation:puls 1.6s ease-in-out 2}
+@keyframes puls{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--y) 20%,transparent)}}
 .mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .mk{display:flex;flex-direction:column;gap:1px;background:var(--sunk);border-radius:12px;padding:6px 6px 8px;text-decoration:none;color:inherit;font-size:13px;line-height:1.3}
 .mk .ph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--line);margin-bottom:4px}.mk b{font-size:14px}.mk small{color:var(--mute)}
@@ -349,7 +351,7 @@ let nutzbar = null; const fotoSpeicher = new Map();
 // Geführter Ablauf: nach jeder Auswahl zum nächsten Schritt scrollen
 // den Schritt hervorheben, den die App gerade erwartet
 function markiere(el){ document.querySelectorAll('.dran').forEach(x => x.classList.remove('dran')); if (!el) return;
-  const box = el.id === 'bereich-box' || el.id === 's-add' ? el : el.id === 'zonen-sub' ? el : el.parentElement; box.classList.add('dran'); }
+  const box = ['bereich-box', 's-add', 's-stage'].includes(el.id) ? el : el.id === 'zonen-sub' ? el : el.parentElement; box.classList.add('dran'); }
 function weiter(ziel){ markiere(null); setTimeout(() => { const el = $(ziel); if (!el || el.closest('[hidden]')) return; markiere(el);
   // unter der festen Kopfleiste ausrichten, damit die erste Zeile (z. B. die ersten Kacheln) nicht verdeckt ist
   const kopf = document.querySelector('header'), h = kopf ? kopf.getBoundingClientRect().height : 0, r = el.getBoundingClientRect();
@@ -399,7 +401,7 @@ async function analyseVehicle(src){
     // Neues Foto für einen neuen Schaden: war der Bereich schon für einen Schaden vergeben, neu wählen lassen
     // Erst Foto, dann Bereich: bei jedem neuen Schadensfoto den Bereich neu wählen
     bereich = null; zonenSeite = null; zonenZeigen(); zeigeBekannte(); $('#bereich-box').hidden = false;
-    $('#s-info').textContent = 'Jetzt unter dem Foto wählen, wo am Fahrzeug der Schaden ist, und auf die Schadstelle tippen.'; redrawShot();
+    $('#s-info').textContent = 'Jetzt im Foto auf die Schadstelle tippen.'; redrawShot(); weiter('#s-stage');
     if (!$('#kz').value.trim()) c.toBlob(b => b && readPlate(b, true), 'image/jpeg', .92);
   } catch (e) { $('#s-info').textContent = 'Foto konnte nicht geöffnet werden: ' + e.message; }
 }
@@ -413,7 +415,7 @@ $('#s-extra').addEventListener('change', async e => { const f = e.target.files[0
   $('#bereich-box').hidden = true;
   const n = S.schaeden.findIndex(d => d.uid === uid) + 1, d = S.schaeden[n - 1];
   $('#s-zusatz-t').textContent = `Weiteres Foto zu Schaden ${n}: ${d.art} · ${d.bauteil}`; $('#s-zusatz').hidden = false; $('#s-info').textContent = '';
-  redrawShot(); $('#s-stage').scrollIntoView({behavior:'smooth', block:'start'}); });
+  redrawShot(); weiter('#s-stage'); });
 $('#s-zusatz-ok').onclick = () => { if (!shot || !shot.zusatz) return; const d = S.schaeden.find(x => x.uid === shot.zusatz);
   if (d) { d.extra = (d.extra || []).concat({foto_id: shot.id, x: sel ? sel.x : null, y: sel ? sel.y : null}); save(); }
   shot.zusatz = null; sel = null; $('#s-zusatz').hidden = true; $('#s-info').textContent = 'Foto übernommen. Für einen neuen Schaden auf die Stelle tippen.'; renderList(); redrawShot(); toast('Weiteres Foto übernommen'); };
