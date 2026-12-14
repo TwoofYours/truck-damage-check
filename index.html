@@ -741,7 +741,7 @@ async function startZip(files){
   } catch (e) { toast('ZIP konnte nicht gelesen werden: ' + e.message); }
 }
 async function loadLazy(item){ if (item && item.lazy) { try { return loadC(await item.lazy.load()); } catch (e) { toast('Bild übersprungen: ' + e.message); return nextC(); } } return loadC(item); }
-function nextC(){ cur = null; done++; if (queue.length) loadLazy(queue.shift()); else { $('#c-edit').hidden = true; $('#c-info').textContent = ''; $('#c-stage').innerHTML = '<div class="empty">Gespeichert. Nächstes Foto aufnehmen.</div>'; weiter('#c-capture'); } }
+function nextC(){ if (cur && cur.edit) return bearbeitenEnde(); cur = null; done++; if (queue.length) loadLazy(queue.shift()); else { $('#c-edit').hidden = true; $('#c-info').textContent = ''; $('#c-stage').innerHTML = '<div class="empty">Gespeichert. Nächstes Foto aufnehmen.</div>'; weiter('#c-capture'); } }
 async function saveC(noDamage){
   if (!cur) return;
   cur.boxes = noDamage ? [] : lebend(); cur.akt = null; // als gelöscht markierte Rahmen fallen erst jetzt weg
@@ -749,10 +749,11 @@ async function saveC(noDamage){
   if (cur.boxes.some(b => b.k == null)) { toast('Bitte für jeden Rahmen die Art wählen'); cWeiter(); return; }
   if (cur.boxes.some(b => b.t == null)) { toast('Bitte für jeden Rahmen das Bauteil wählen'); cWeiter(); return; }
   if (cur.fz == null) { toast('Bitte wählen: LKW, Trailer, Transporter oder unklar'); cWeiter(); return; }
-  const blob = await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
+  const blob = cur.edit ? cur.edit.bild : await new Promise(r => cur.canvas.toBlob(r, 'image/jpeg', 0.85)), W = cur.canvas.width, H = cur.canvas.height;
   const rec = {id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), zeit: new Date().toISOString(), kennzeichen: $('#kz').value.trim(), pruefer: $('#pr').value.trim(), fahrzeug: FAHRZEUGE[cur.fz], bereich: cur.bereich || '', ansicht: cur.bereich === 'Innenraum' ? 'innen' : 'außen', ordner: cur.ordner || '', w: W, h: H, bild: blob,
     boxen: noDamage ? [] : cur.boxes.map(b => ({k: b.k, t: b.t, teil: BAUTEILE[b.t], cx: (b.x + b.w / 2) / W, cy: (b.y + b.h / 2) / H, w: b.w / W, h: b.h / H}))};
-  try { await tx('readwrite', st => st.put(rec)); toast(noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
+  if (cur.edit) Object.assign(rec, {id: cur.edit.id, zeit: cur.edit.zeit, kennzeichen: cur.edit.kennzeichen, pruefer: cur.edit.pruefer, w: cur.edit.w, h: cur.edit.h}); // bearbeitetes Foto: Eintrag ersetzen
+  try { await tx('readwrite', st => st.put(rec)); toast(cur.edit ? 'Änderungen gespeichert' : noDamage ? 'Foto ohne Schaden gespeichert' : `Foto mit ${rec.boxen.length} Schaden gespeichert`); }
   catch (e) { toast('Speichern nicht möglich: ' + e.message); return; }
   statsC(); nextC();
 }
@@ -762,11 +763,26 @@ async function galerieC(){ const el = $('#c-fotos'); if (!$('#c-galerie').open) 
   galerieUrls.forEach(u => URL.revokeObjectURL(u)); galerieUrls = [];
   f.sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));
   el.innerHTML = f.length ? f.map(x => { const u = URL.createObjectURL(x.bild); galerieUrls.push(u);
-    return `<div class="mk" data-fid="${esc(x.id)}"><img class="ph" alt="" src="${u}" data-ansehen="1" style="cursor:zoom-in"><b>${x.boxen.length ? x.boxen.length + (x.boxen.length === 1 ? ' Rahmen' : ' Rahmen') : 'kein Schaden'}</b><small>${esc(x.fahrzeug || '')}${x.bereich ? ' · ' + esc(x.bereich) : x.ansicht === 'innen' ? ' · innen' : ''}</small><small>${esc(x.boxen.map(b => KLASSEN[b.k]).filter(Boolean).join(', '))}</small><button type="button" data-loesch="1" style="min-height:34px;padding:4px 10px;font-size:13px;margin-top:4px">Löschen</button></div>`; }).join('')
+    return `<div class="mk" data-fid="${esc(x.id)}"><img class="ph" alt="" src="${u}" data-ansehen="1" style="cursor:zoom-in"><b>${x.boxen.length ? x.boxen.length + (x.boxen.length === 1 ? ' Rahmen' : ' Rahmen') : 'kein Schaden'}</b><small>${esc(x.fahrzeug || '')}${x.bereich ? ' · ' + esc(x.bereich) : x.ansicht === 'innen' ? ' · innen' : ''}</small><small>${esc(x.boxen.map(b => KLASSEN[b.k]).filter(Boolean).join(', '))}</small><div style="display:flex;gap:6px;margin-top:4px"><button type="button" data-bearb="1" style="min-height:34px;padding:4px 10px;font-size:13px;flex:1">Bearbeiten</button><button type="button" data-loesch="1" style="min-height:34px;padding:4px 10px;font-size:13px;flex:1">Löschen</button></div></div>`; }).join('')
     : '<p class="hint">Noch keine Fotos gespeichert.</p>';
   el.__fotos = f; }
 $('#c-galerie').addEventListener('toggle', galerieC);
+// Gespeichertes Foto erneut bearbeiten: lädt es in den Editor; ein gerade offenes Foto wird danach wieder hergestellt
+let cZurueck = null;
+async function bearbeiten(x){
+  let img; try { img = await toImage(x.bild); } catch { toast('Bild nicht lesbar:'); return; }
+  const c = document.createElement('canvas'); c.width = x.w || img.naturalWidth; c.height = x.h || img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  if (cur && !cur.edit) cZurueck = cur;
+  cur = {canvas: c, name: x.id + '.jpg', ordner: x.ordner || '', fz: FAHRZEUGE.indexOf(x.fahrzeug) >= 0 ? FAHRZEUGE.indexOf(x.fahrzeug) : null, bereich: x.bereich || (x.ansicht === 'innen' ? 'Innenraum' : null), akt: null, vorschlag: null, edit: x,
+    boxes: x.boxen.map(b => ({x: (b.cx - b.w / 2) * W, y: (b.cy - b.h / 2) * H, w: b.w * W, h: b.h * H, k: b.k, t: BAUTEILE.indexOf(b.teil) >= 0 ? BAUTEILE.indexOf(b.teil) : b.t}))};
+  $('#c-edit').hidden = false; $('#c-stage').innerHTML = ''; $('#c-pos').textContent = 'Gespeichertes Foto bearbeiten — Änderungen mit „Foto speichern“ übernehmen, „Verwerfen“ lässt das Foto unverändert.';
+  chipsC(); paintC(); cWeiter(true); }
+function bearbeitenEnde(){ cur = cZurueck; cZurueck = null;
+  if (cur) { $('#c-pos').textContent = 'Zurück beim vorherigen Foto.'; $('#c-stage').innerHTML = ''; chipsC(); paintC(); cWeiter(true); }
+  else { $('#c-edit').hidden = true; $('#c-info').textContent = ''; $('#c-stage').innerHTML = '<div class="empty">Änderungen erledigt. Nächstes Foto aufnehmen.</div>'; weiter('#c-galerie'); } }
 $('#c-fotos').addEventListener('click', async e => { const kachel = e.target.closest('[data-fid]'); if (!kachel) return; const id = kachel.dataset.fid, x = ($('#c-fotos').__fotos || []).find(r => r.id === id); if (!x) return;
+  if (e.target.closest('[data-bearb]')) { bearbeiten(x); return; }
   if (e.target.closest('[data-ansehen]')) { zoomAnsicht(e.target.src, x.boxen.map((b, i) => ({x: (b.cx - b.w / 2) * 100, y: (b.cy - b.h / 2) * 100, w: b.w * 100, h: b.h * 100, label: `${i + 1}. ${KLASSEN[b.k] || ''}${b.teil ? ' · ' + b.teil : ''}`}))); return; }
   const b = e.target.closest('[data-loesch]'); if (!b) return;
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; b.style.borderColor = 'var(--bad)'; b.style.color = 'var(--bad)'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Löschen'; b.style.borderColor = b.style.color = ''; } }, 3000); return; }
