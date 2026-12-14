@@ -428,8 +428,15 @@ function ocrCall(msg, transfer){
   if (!ocrW) { ocrW = new Worker('ocr-worker.js?v=1', {type:'module'}); const got = {};
     ocrW.onmessage = e => { const d = e.data; if (d.progress) { got[d.progress.label] = d.progress.got; const mb = Object.values(got).reduce((a, b) => a + b, 0) / 1048576; $('#kz-out').textContent = `Texterkennung wird einmalig geladen … ${mb.toFixed(1)} / 12,9 MB`; return; }
       const p = ocrPend.get(d.id); if (!p) return; ocrPend.delete(d.id); d.ok ? p.res(d) : p.rej(new Error(d.error)); }; }
+  clearTimeout(ocrAus);
   return new Promise((res, rej) => { const id = ++ocrSeq; ocrPend.set(id, {res, rej}); ocrW.postMessage({id, ...msg}, transfer || []); });
 }
+// Texterkennung nur so lange im Speicher halten, wie sie gebraucht wird: nach 30 s Ruhe, beim Verlassen oder Wegwechseln abschalten
+let ocrAus = null;
+function ocrFreigeben(sofort){ clearTimeout(ocrAus); const weg = () => { if (ocrW && !ocrPend.size) { ocrW.terminate(); ocrW = null; } };
+  if (sofort) weg(); else ocrAus = setTimeout(weg, 30000); }
+addEventListener('pagehide', () => ocrFreigeben(true));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ocrFreigeben(true); });
 // Bildvarianten für dunkle, kontrastarme oder verschattete Fotos
 function plateVariants(src){
   const W = src.width, H = src.height, g0 = src.getContext('2d', {willReadFrequently:true}).getImageData(0, 0, W, H).data;
@@ -463,16 +470,16 @@ async function readPlate(file, auto = false){
   const out = $('#kz-out'); out.textContent = 'Kennzeichen wird gelesen …';
   try {
     const base = rasterize(await toImage(file), 1600).canvas, votes = new Map();
-    const vs = plateVariants(base);
+    const vs = auto ? plateVariants(base).slice(0, 1) : plateVariants(base); // Schadensfoto: nur ein Durchgang
     for (let i = 0; i < vs.length; i++) {
       out.textContent = `Kennzeichen wird gelesen … (Durchgang ${i + 1} von ${vs.length})`;
       const r = rasterize(vs[i], 1600), d = await ocrCall({cmd:'ocr', rgb:r.rgb, width:r.width, height:r.height}, [r.rgb.buffer]);
       for (const c of plateCandidates(d.lines)) { const v = votes.get(c.kz) || {kz:c.kz, n:0, sc:0}; v.n++; v.sc = Math.max(v.sc, c.sc); votes.set(c.kz, v); }
-      if (i === 0 && [...votes.values()].some(v => v.sc > 0.93)) break; // schon sicher: weitere Durchgänge sparen
+      if ([...votes.values()].some(v => v.sc > 0.85)) break; // sicher genug: weitere Durchgänge sparen
     }
-    if (!votes.size) { // Kennzeichen klein im Bild (ganzes Fahrzeug): Ausschnitte in höherer Auflösung lesen
-      const big = rasterize(await toImage(file), 3200).canvas, W = big.width, H = big.height, tw = Math.round(W * .6), th = Math.round(H * .6);
-      const tiles = [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th], [(W - tw) / 2, (H - th) / 2]];
+    if (!votes.size && !auto) { // Kennzeichen klein im Bild: untere Bildhälfte und Mitte in höherer Auflösung lesen
+      const big = rasterize(await toImage(file), 2400).canvas, W = big.width, H = big.height, tw = Math.round(W * .6), th = Math.round(H * .6);
+      const tiles = [[0, H - th], [W - tw, H - th], [(W - tw) / 2, (H - th) / 2]];
       for (let i = 0; i < tiles.length && !votes.size; i++) {
         out.textContent = `Kennzeichen wird gesucht … (Ausschnitt ${i + 1} von ${tiles.length})`;
         const c = document.createElement('canvas'); c.width = tw; c.height = th; c.getContext('2d').drawImage(big, tiles[i][0], tiles[i][1], tw, th, 0, 0, tw, th);
@@ -486,6 +493,7 @@ async function readPlate(file, auto = false){
     out.innerHTML = `Erkannt: <b>${esc(list[0].kz)}</b> (${Math.round(list[0].sc * 100)} %)` + (list.length > 1 ? ` · andere Möglichkeiten: ${list.slice(1, 4).map((v, i) => `<button type="button" class="kzalt" data-kz="${esc(v.kz)}" style="min-height:32px;padding:2px 10px;font-size:14px;border-radius:999px">${esc(v.kz)}</button>`).join(' ')}` : '') + ' · bitte kurz prüfen';
     out.querySelectorAll('.kzalt').forEach(b => b.onclick = () => { $('#kz').value = b.dataset.kz; save(); kzGeaendert(); out.innerHTML = `Übernommen: <b>${esc(b.dataset.kz)}</b>`; });
   } catch (e) { out.textContent = 'Lesen fehlgeschlagen: ' + e.message; }
+  finally { ocrFreigeben(); }
 }
 $('#kz-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { if (f.type && !f.type.startsWith('image/')) { toast('Bitte ein Foto wählen'); return; } readPlate(f); } });
 window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => { await readPlate(file); return $('#kz').value; });
