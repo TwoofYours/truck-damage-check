@@ -27,3 +27,6 @@ Neben dem Kennzeichen-Feld: „Foto“. Die App liest das Kennzeichen mit Paddle
 
 ## Vorschläge importieren
 Eine ZIP-Datei kann neben den Bildern eine `vorschlaege.json` enthalten: `[{"file": "bild.jpg", "ordner": "…", "fz": "LKW / Zugmaschine", "kz": "MÜ-ND 60", "boxes": [["Kratzer", "Stoßstange / Unterfahrschutz", [x0, y0, x1, y1]]], "hinweis": "…"}]` (Koordinaten 0–1). Beim Einlesen sind die Rahmen vorausgefüllt und werden nur noch geprüft.
+
+## Datenbank (Supabase)
+Anmeldung per E-Mail-Link oder Code (ohne Passwort). Meldungen (Kennzeichen, Art, Bauteil, Schwere, Position, Notiz, Fahrzeug nutzbar ja/nein, Foto) gehen über „An Werkstatt senden“ in die Datenbank (Projekt LKW-Module, Frankfurt). Fahrer sehen beim Eintippen des Kennzeichens die bereits gemeldeten offenen Schäden. Reiter „Werkstatt“ (Rolle werkstatt/admin): Schäden nach Fahrzeug, live aktualisiert, Entscheidung reparieren/belassen, Stand, Notiz, CSV-Export für Monday mit Fotolinks (7 Tage gültig).
