@@ -112,7 +112,10 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <h2>Schäden am Fahrzeug dokumentieren</h2>
   <p class="lead">Foto machen, Mirage erkennt Fahrzeug, Bauteile und Kennzeichen. Auf die Schadstelle tippen, Art wählen, fertig.</p>
   <div class="row">
-    <label class="f">Kennzeichen<input id="kz" autocomplete="off" placeholder="wird aus dem Foto gelesen"></label>
+    <div class="f" style="display:grid;gap:6px;flex:1 1 260px"><label class="f" for="kz" style="flex:none">Kennzeichen</label>
+      <div style="display:flex;gap:8px"><input id="kz" autocomplete="off" autocapitalize="characters" placeholder="eintippen oder fotografieren" style="flex:1">
+      <label class="btn file" style="flex:none;white-space:nowrap">Foto<input type="file" accept="image/*" capture="environment" id="kz-cam"></label></div>
+      <div id="kz-out" class="hint" style="margin:0"></div></div>
     <label class="f">Fahrer / Prüfer<input id="pr" autocomplete="name"></label>
   </div>
   <div class="capture">
@@ -401,6 +404,64 @@ window.addEventListener('message', async e => {
   (e.source || window.parent).postMessage({typ:'truckdamage.ergebnis', anfrage:d.id ?? null, ergebnis:out}, '*');
 });
 window.TruckDamageCheck = {bereit: () => readyP, mirage: (src, opt) => mirage(src, opt).then(r => r.result), analysieren: src => fahrzeug(src).then(clean)};
+
+// ---------- Kennzeichen per Foto (PaddleOCR, auch bei schlechtem Licht) ----------
+let ocrW = null, ocrSeq = 0; const ocrPend = new Map();
+function ocrCall(msg, transfer){
+  if (!ocrW) { ocrW = new Worker('ocr-worker.js?v=1', {type:'module'}); const got = {};
+    ocrW.onmessage = e => { const d = e.data; if (d.progress) { got[d.progress.label] = d.progress.got; const mb = Object.values(got).reduce((a, b) => a + b, 0) / 1048576; $('#kz-out').textContent = `Texterkennung wird einmalig geladen … ${mb.toFixed(1)} / 12,9 MB`; return; }
+      const p = ocrPend.get(d.id); if (!p) return; ocrPend.delete(d.id); d.ok ? p.res(d) : p.rej(new Error(d.error)); }; }
+  return new Promise((res, rej) => { const id = ++ocrSeq; ocrPend.set(id, {res, rej}); ocrW.postMessage({id, ...msg}, transfer || []); });
+}
+// Bildvarianten für dunkle, kontrastarme oder verschattete Fotos
+function plateVariants(src){
+  const W = src.width, H = src.height, g0 = src.getContext('2d', {willReadFrequently:true}).getImageData(0, 0, W, H).data;
+  let sum = 0; for (let i = 0; i < g0.length; i += 4) sum += 0.299*g0[i] + 0.587*g0[i+1] + 0.114*g0[i+2]; const mean = sum / (g0.length / 4);
+  const make = fn => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), p = im.data;
+    for (let i = 0; i < p.length; i += 4) { const l = 0.299*g0[i] + 0.587*g0[i+1] + 0.114*g0[i+2], v = fn(l, i); p[i] = p[i+1] = p[i+2] = v; p[i+3] = 255; } g.putImageData(im, 0, 0); return c; };
+  // Helligkeit strecken (1 %–99 %) + Gamma, damit dunkle Fotos lesbar werden
+  const hist = new Uint32Array(256); for (let i = 0; i < g0.length; i += 4) hist[(0.299*g0[i] + 0.587*g0[i+1] + 0.114*g0[i+2])|0]++;
+  const n = g0.length / 4; let lo = 0, hi = 255, a = 0; while (lo < 254 && (a += hist[lo]) < n*0.01) lo++; a = 0; while (hi > 1 && (a += hist[hi]) < n*0.01) hi--;
+  const gam = mean < 90 ? 0.55 : mean < 130 ? 0.8 : 1, f = 255 / Math.max(20, hi - lo);
+  const bright = make(l => 255 * Math.pow(Math.max(0, Math.min(1, (l - lo) * f / 255)), gam));
+  return mean < 130 ? [bright, src, enhance(make(l => l))] : [src, bright];
+}
+function enhance(c){ // Schatten herausrechnen (Hintergrund je Kachel)
+  const W = c.width, H = c.height, g = c.getContext('2d', {willReadFrequently:true}), im = g.getImageData(0, 0, W, H), p = im.data, B = Math.max(8, Math.round(Math.max(W, H) / 60)), gw = Math.ceil(W / B), gh = Math.ceil(H / B), bg = new Float32Array(gw*gh);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = ((y / B)|0)*gw + ((x / B)|0), v = p[(y*W + x)*4]; if (v > bg[k]) bg[k] = v; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y*W + x)*4, v = Math.min(255, p[i] * 240 / Math.max(30, bg[((y / B)|0)*gw + ((x / B)|0)])); p[i] = p[i+1] = p[i+2] = v; }
+  g.putImageData(im, 0, 0); return c;
+}
+// Kennzeichen-Kandidaten aus gelesenen Zeilen (deutsches Format, EU-Streifen „D“ und Plakettenreste werden ignoriert)
+const PLATE_ANY = /(?:^|[^A-ZÄÖÜ0-9])(?:D\s+)?([A-ZÄÖÜ]{1,3})[\s\-·•:.oO]{1,3}([A-Z]{1,2})[\s\-·•:.]{0,2}(\d{1,4})\s?([EH])?(?![0-9])/;
+const PLATE_TIGHT = /(?:^|[^A-ZÄÖÜ0-9])(?:D)?([A-ZÄÖÜ]{1,3})([A-Z]{1,2})(\d{1,4})([EH])?(?![0-9A-Z])/;
+function plateCandidates(lines){
+  const out = []; const fix = s => s.toUpperCase().replace(/0(?=[A-Z]*\s*\d)/, 'O');
+  const texts = lines.map(l => l.string); for (let i = 0; i + 1 < lines.length; i++) texts.push(lines[i].string + ' ' + lines[i+1].string); // Kennzeichen in zwei Teilen gelesen
+  for (const t of texts) { const u = t.toUpperCase().replace(/[|]/g, ' ').trim(); const m = u.match(PLATE_ANY) || u.replace(/\s+/g, '').match(PLATE_TIGHT);
+    if (m && m[1].length + m[2].length <= 5) { const kz = `${m[1]}-${m[2]} ${m[3]}${m[4] || ''}`; const sc = (lines.find(l => t.includes(l.string)) || {score:.5}).score; out.push({kz, sc}); } }
+  return out;
+}
+async function readPlate(file){
+  const out = $('#kz-out'); out.textContent = 'Kennzeichen wird gelesen …';
+  try {
+    const base = rasterize(await toImage(file), 1600).canvas, votes = new Map();
+    const vs = plateVariants(base);
+    for (let i = 0; i < vs.length; i++) {
+      out.textContent = `Kennzeichen wird gelesen … (Durchgang ${i + 1} von ${vs.length})`;
+      const r = rasterize(vs[i], 1600), d = await ocrCall({cmd:'ocr', rgb:r.rgb, width:r.width, height:r.height}, [r.rgb.buffer]);
+      for (const c of plateCandidates(d.lines)) { const v = votes.get(c.kz) || {kz:c.kz, n:0, sc:0}; v.n++; v.sc = Math.max(v.sc, c.sc); votes.set(c.kz, v); }
+      if (i === 0 && [...votes.values()].some(v => v.sc > 0.93)) break; // schon sicher: weitere Durchgänge sparen
+    }
+    const list = [...votes.values()].sort((a, b) => b.n - a.n || b.sc - a.sc);
+    if (!list.length) { out.innerHTML = 'Kein Kennzeichen erkannt. Bitte näher ran, gerade von vorne, oder eintippen.'; return; }
+    $('#kz').value = list[0].kz; save();
+    out.innerHTML = `Erkannt: <b>${esc(list[0].kz)}</b> (${Math.round(list[0].sc * 100)} %)` + (list.length > 1 ? ` · andere Möglichkeiten: ${list.slice(1, 4).map((v, i) => `<button type="button" class="kzalt" data-kz="${esc(v.kz)}" style="min-height:32px;padding:2px 10px;font-size:14px;border-radius:999px">${esc(v.kz)}</button>`).join(' ')}` : '') + ' · bitte kurz prüfen';
+    out.querySelectorAll('.kzalt').forEach(b => b.onclick = () => { $('#kz').value = b.dataset.kz; save(); out.innerHTML = `Übernommen: <b>${esc(b.dataset.kz)}</b>`; });
+  } catch (e) { out.textContent = 'Lesen fehlgeschlagen: ' + e.message; }
+}
+$('#kz-cam').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readPlate(f); });
+window.TruckDamageCheck && (window.TruckDamageCheck.kennzeichen = async file => { await readPlate(file); return $('#kz').value; });
 
 // ---------- Sammelmodus: Trainingsdaten ----------
 const KLASSEN = ['Delle','Kratzer','Riss / Loch Plane','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'];

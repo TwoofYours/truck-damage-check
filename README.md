@@ -21,3 +21,6 @@ Seite in Safari öffnen, warten bis „Mirage bereit“ erscheint, dann Teilen �
 
 ## Sammelmodus (Trainingsdaten)
 Reiter „Sammeln“: Foto aufnehmen, Rahmen um jeden Schaden ziehen, Art wählen (Delle, Kratzer, Riss / Loch Plane, Bruch, Verformung, Fehlteil, Lackschaden, Sonstiges), speichern. Auch Fotos ohne Schaden speichern. Die Fotos liegen lokal im Browser (IndexedDB), bis sie als ZIP heruntergeladen oder geteilt werden: `images/`, `labels/` (YOLO-Format: Klasse cx cy b h, normiert), `data.yaml`, `fotos.csv`. Import z. B. in Roboflow, CVAT oder Label Studio; Training z. B. mit RT-DETR.
+
+## Kennzeichen per Foto
+Neben dem Kennzeichen-Feld: „Foto“. Die App liest das Kennzeichen mit PaddleOCR PP-OCRv5 (lokal, onnxruntime-web). Für dunkle oder kontrastarme Fotos werden mehrere Bildvarianten gelesen (aufgehellt, Original, Schatten herausgerechnet) und das häufigste/sicherste Ergebnis übernommen; Alternativen sind antippbar. Die Texterkennung (ca. 13 MB) wird erst beim ersten Kennzeichen-Foto geladen. JS: `await TruckDamageCheck.kennzeichen(file)`.
