@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Truck Damage Check</title>
-<meta name="claude:search" content="Mobile Web-App, die ein kleines Bildmodell (Mirage) lokal im Browser ausführt, um Schäden an LKWs per Foto zu dokumentieren: Fahrzeug, Bauteile und Kennzeichen werden erkannt, Schadstellen per Tipp markiert und als Protokoll mit JSON-Schnittstelle ausgegeben. Ruhige, warme Oberfläche mit abgerundeten Karten und blauem Akzent.">
+<meta name="claude:search" content="Mobile Web-App, um Schäden an LKWs per Foto zu dokumentieren: Kennzeichen werden lokal per Texterkennung gelesen, Schadstellen per Tipp markiert und als Protokoll mit JSON-Schnittstelle ausgegeben. Ruhige, warme Oberfläche mit abgerundeten Karten und blauem Akzent.">
 <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#262624" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Damage Check">
@@ -237,7 +237,7 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   <pre>https://twoofyours.github.io/truck-damage-check/?kennzeichen=HH-AB-1234&amp;zurueck=https://ihre-app.de/rueckgabe</pre>
   <h3>2. Eingebettet (iframe + postMessage)</h3>
   <pre>const f = document.querySelector('iframe#damage');
-// Foto analysieren: Fahrzeug, Bauteile, Kennzeichen
+// Foto analysieren: Kennzeichen lesen
 f.contentWindow.postMessage({ aktion: 'analysieren', bild: datei, id: 1 }, '*');
 window.addEventListener('message', e =&gt; {
   if (e.data?.typ === 'truckdamage.ergebnis') console.log(e.data.ergebnis);
@@ -245,8 +245,8 @@ window.addEventListener('message', e =&gt; {
   <p>Das fertige Protokoll aus der Bedienung geht ebenfalls als <code>truckdamage.ergebnis</code> an die einbettende Seite.</p>
   <h3>3. Direkt im Code</h3>
   <pre>await TruckDamageCheck.bereit();
-const fz  = await TruckDamageCheck.analysieren(fileOderBlob);
-const roh = await TruckDamageCheck.mirage(fileOderBlob, { sections: ['objects','text'] });</pre>
+const fz = await TruckDamageCheck.analysieren(fileOderBlob);   // liest das Kennzeichen
+const kz = await TruckDamageCheck.kennzeichen(fileOderBlob);</pre>
   <h3>Protokoll (Beispiel)</h3>
   <pre>{
   "modul": "truck-damage-check",
@@ -257,7 +257,7 @@ const roh = await TruckDamageCheck.mirage(fileOderBlob, { sections: ['objects','
                  "position": "unten links im Bild", "notiz": "ca. 10 cm", "zeit": "14.12.2026 13:05",
                  "foto": "data:image/jpeg;base64,…" }]
 }</pre>
-  <div class="note">Offline auf dem iPhone: Seite einmal in Safari öffnen, warten bis „Mirage bereit“, dann Teilen → „Zum Home-Bildschirm“.</div>
+  <div class="note">Offline auf dem iPhone: Seite einmal in Safari öffnen, einmal ein Kennzeichen per Foto lesen lassen (lädt die Texterkennung), dann Teilen → „Zum Home-Bildschirm“.</div>
 </section>
 </main>
 <div class="toast" id="toast" hidden></div>
@@ -272,26 +272,9 @@ const params = (() => { try { return new URLSearchParams(location.search) } catc
 function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
 function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`}
 
-// ---------- Mirage im Worker ----------
-let worker, ready = false, seq = 0; const pending = new Map(); let readyP;
-function startWorker(){
-  readyP = new Promise((res, rej) => {
-    try { worker = new Worker('worker.js'); } catch (e) { rej(e); return; }
-    worker.onmessage = e => {
-      const d = e.data;
-      if (d.progress) { const {got,total,label}=d.progress; const mb=(got/1048576).toFixed(1);
-        $('#stat').textContent = `${label} lädt … ${mb}${total?' / '+(total/1048576).toFixed(1):''} MB`;
-        if (label==='Mirage-Modell' && total) $('#prog').style.width = Math.round(got/total*100)+'%'; return; }
-      const p = pending.get(d.id); if (!p) return; pending.delete(d.id);
-      d.ok ? p.res(d) : p.rej(new Error(d.error));
-    };
-    worker.onerror = e => rej(new Error(e.message || 'Worker-Fehler'));
-    call({cmd:'init'}).then(d => { ready = true; $('#dot').classList.add('on'); $('#prog').style.width='100%'; setTimeout(() => $('#prog').parentElement.style.opacity = 0, 600);
-      $('#stat').textContent = 'Bereit, rechnet lokal auf dem Gerät'; res(); }, rej);
-  });
-  readyP.catch(e => { $('#stat').textContent = 'Modell nicht geladen: ' + e.message; });
-}
-function call(msg, transfer){ return new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, ...msg}, transfer || []); }); }
+// ---------- Bereit (alles läuft lokal; Texterkennung lädt erst, wenn sie gebraucht wird) ----------
+let ready = true; const readyP = Promise.resolve();
+function startWorker(){ $('#dot').classList.add('on'); $('#stat').textContent = 'Bereit, rechnet lokal auf dem Gerät'; $('#prog').parentElement.style.opacity = 0; }
 
 async function toImage(src){
   if (src instanceof HTMLCanvasElement || src instanceof HTMLVideoElement) return src;
@@ -308,12 +291,6 @@ function rasterize(img, maxSide){
   const px = g.getImageData(0, 0, w, h).data, rgb = new Uint8Array(w*h*3);
   for (let i=0,j=0;i<px.length;i+=4){rgb[j++]=px[i];rgb[j++]=px[i+1];rgb[j++]=px[i+2]}
   return {canvas:c, rgb, width:w, height:h};
-}
-async function mirage(src, options, {maxSide=1024, language='de', keywords=null}={}){
-  await readyP;
-  const r = rasterize(await toImage(src), maxSide);
-  const d = await call({cmd:'describe', rgb:r.rgb, width:r.width, height:r.height, options, language, keywords}, [r.rgb.buffer]);
-  return {result:d.result, ms:d.ms, canvas:r.canvas};
 }
 
 // ---------- Zeichnen ----------
@@ -343,16 +320,6 @@ const VEH = /lkw|truck|auto|wagen|fahrzeug|bus|anhänger|auflieger|transporter|v
 const PLATE_LINE = /^(?:D\s+)?([A-ZÄÖÜ]{1,3})[\s-]{1,2}([A-Z]{1,2})[\s-]?(\d{1,4})\s?([EH])?$/;
 const PLATE_LABEL = /(?:kennz\w*|kfz[\w.-]*|amtl\w*\.?|plate|zugmaschine|auflieger|anh[äa]nger)\s*[:.]?\s*([A-ZÄÖÜ]{1,3})[\s-]{1,2}([A-Z]{1,2})[\s-]?(\d{1,4})\s?([EH])?\b/i;
 function plateFrom(texts){ for (const t of texts||[]) { const s = String(t.string||t).trim(); const m = s.toUpperCase().match(PLATE_LINE) || s.match(PLATE_LABEL); if (m) return `${m[1].toUpperCase()}-${m[2].toUpperCase()} ${m[3]}${m[4]||''}`; } return ''; }
-async function fahrzeug(src){
-  const {result, ms, canvas} = await mirage(src, {sections:['scene','objects','text'], fields:['bbox','score'], max_objects:12}, {maxSide:1024});
-  const objs = result.objects || [];
-  const veh = objs.filter(o => VEH.test(o.name)).sort((a,b)=>area(b)-area(a))[0];
-  return {modul:'truck-damage-check', zeitpunkt:new Date().toISOString(), dauer_ms:ms,
-    fahrzeug: veh ? veh.name : null,
-    bauteile: objs.filter(o => o !== veh).map(o => ({name:o.name, bbox:o.bbox, score:o.score})),
-    kennzeichen: plateFrom(result.text), text:(result.text||[]).map(t=>t.string), szene: result.scene || null,
-    hinweis:'Mirage erkennt Fahrzeug, Bauteile und Schrift, aber keine Schäden. Schadstellen werden manuell markiert.', _canvas:canvas, _objs:objs};
-}
 const area = o => (o.bbox[2]-o.bbox[0])*(o.bbox[3]-o.bbox[1]);
 function partAt(objs, x, y){
   const inside = objs.filter(o => x>=o.bbox[0]&&x<=o.bbox[2]&&y>=o.bbox[1]&&y<=o.bbox[3]);
@@ -449,11 +416,11 @@ function deliver(obj){
 window.addEventListener('message', async e => {
   const d = e.data; if (!d || !d.bild || d.typ === 'truckdamage.ergebnis') return;
   let out;
-  try { out = clean(await fahrzeug(d.bild)); }
+  try { await readPlate(d.bild); out = {modul:'truck-damage-check', kennzeichen: $('#kz').value || null}; }
   catch (err) { out = {modul:'truck-damage-check', fehler:String(err.message || err)}; }
   (e.source || window.parent).postMessage({typ:'truckdamage.ergebnis', anfrage:d.id ?? null, ergebnis:out}, '*');
 });
-window.TruckDamageCheck = {bereit: () => readyP, mirage: (src, opt) => mirage(src, opt).then(r => r.result), analysieren: src => fahrzeug(src).then(clean)};
+window.TruckDamageCheck = {bereit: () => readyP, analysieren: async src => { await readPlate(src); return {modul:'truck-damage-check', kennzeichen: $('#kz').value || null}; }};
 
 // ---------- Kennzeichen per Foto (PaddleOCR, auch bei schlechtem Licht) ----------
 let ocrW = null, ocrSeq = 0; const ocrPend = new Map();
