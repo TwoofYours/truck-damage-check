@@ -154,18 +154,20 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
   </div>
   <div style="margin-top:12px"><p class="hint" style="margin:0 0 6px">Fahrzeugart</p><div class="chips" id="s-fz"></div></div>
   <div id="known"></div>
-  <div class="panel" id="bereich-box" style="margin-top:12px">
-    <b>Wo ist der Schaden?</b><p class="hint" style="margin:2px 0 10px">Erst den Bereich antippen, dann das Foto machen. Blau ist der gewählte Bereich.</p>
-    <div class="zonen" id="zonen"></div><div class="zonen sub" id="zonen-sub" hidden></div>
-    <p class="hint" id="bereich-info" style="margin:10px 0 0"></p>
-  </div>
+  <h3 id="neu-titel" style="margin:18px 0 2px;font-size:17px">Neuen Schaden anlegen</h3>
+  <p class="hint" style="margin:0 0 8px">Jeder Schaden beginnt mit einem Foto. Für weitere Bilder zu einem schon erfassten Schaden unten in der Liste „+ Foto“ nutzen.</p>
   <div class="capture">
-    <label class="btn file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="s-cam"></label>
-    <label class="btn file">Bild wählen<input type="file" id="s-file"></label>
+    <label class="btn file">+ Neuer Schaden: Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="s-cam"></label>
+    <label class="btn file">+ Neuer Schaden: Bild wählen<input type="file" id="s-file"></label>
     <button id="s-live" type="button">Live-Kamera</button>
   </div>
   <div class="stage" id="s-stage"><div class="empty">Noch kein Foto. Tipp: ganzes Fahrzeug oder Fahrzeugseite aufnehmen.</div></div>
   <p class="hint" id="s-info"></p>
+  <div class="panel" id="bereich-box" hidden style="margin-top:8px">
+    <b>Wo am Fahrzeug ist der Schaden?</b><p class="hint" style="margin:2px 0 10px">Bereich antippen, dann im Foto auf die Schadstelle tippen. Blau ist der gewählte Bereich.</p>
+    <div class="zonen" id="zonen"></div><div class="zonen sub" id="zonen-sub" hidden></div>
+    <p class="hint" id="bereich-info" style="margin:10px 0 0"></p>
+  </div>
   <div class="panel" id="s-zusatz" hidden style="margin-top:8px"><b id="s-zusatz-t">Weiteres Foto</b><p class="hint" style="margin:2px 0 10px">Stelle auf dem Foto antippen (optional), dann übernehmen.</p>
     <div class="actions" style="margin:0"><button class="pri" id="s-zusatz-ok" type="button">Foto übernehmen</button><button id="s-zusatz-ab" type="button">Abbrechen</button></div></div>
   <input type="file" id="s-extra" hidden>
@@ -345,7 +347,9 @@ function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); sto
 function thumb(canvas, x, y){ const c = document.createElement('canvas'), s = 160; c.width = c.height = s; const W = canvas.width, H = canvas.height, side = Math.min(W,H)*.35, cx = x/1000*W, cy = y/1000*H; c.getContext('2d').drawImage(canvas, Math.max(0,Math.min(W-side,cx-side/2)), Math.max(0,Math.min(H-side,cy-side/2)), side, side, 0, 0, s, s); return c.toDataURL('image/jpeg', .7); }
 function kzKey(s){ return String(s || '').toUpperCase().replace(/[^A-ZÄÖÜ0-9]/g, ''); }
 function sichtbar(d){ return !d.gesendet && (!!d.wartet || !d.kz || kzKey(d.kz) === kzKey($('#kz').value)); } // nur Schäden zum eingegebenen Kennzeichen
-function renderList(){
+function neuTitel(){ const n = S.schaeden.filter(d => sichtbar(d)).length; $('#neu-titel').textContent = n ? `Neuen Schaden anlegen (Schaden ${n + 1})` : 'Neuen Schaden anlegen'; }
+function renderList(){ neuTitel(); renderListe(); }
+function renderListe(){
   const L = S.schaeden.map((d, i) => [d, i]).filter(([d]) => sichtbar(d)); $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
   $('#s-list').innerHTML = L.map(([d, i], n) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${n+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${d.bereich ? esc(d.bereich) + ' · ' : ''}${esc(d.bauteil)} · ${esc(d.position)} · ${d.nutzbar === false ? '<b style="color:var(--bad)">nicht nutzbar</b>' : d.nutzbar ? 'nutzbar' : ''} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}${d.wartet ? ` · <b style="color:var(--y)">${esc(d.wartet.kz)}: wartet auf Netz, wird automatisch gesendet</b>` : ''}${(d.extra || []).length ? ` · <b>${d.extra.length + 1} Fotos</b>` : ''}</small></div><div style="display:flex;flex-direction:column;gap:6px"><button type="button" data-extra="${i}">+ Foto</button><button type="button" data-del="${i}">Löschen</button></div></li>`).join('');
 }
@@ -357,6 +361,7 @@ function tap(e){
   if (!shot) return; const r = e.currentTarget.getBoundingClientRect();
   const x = Math.round((e.clientX - r.left)/r.width*1000), y = Math.round((e.clientY - r.top)/r.height*1000);
   if (shot.zusatz) { sel = {x, y}; redrawShot(); return; }
+  if (!bereich) toast('Bitte auch unter dem Foto den Bereich am Fahrzeug wählen');
   sel = {x, y, part: null}; if (!$('#s-bt').children.length) chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-panel').hidden = false; redrawShot();
   $('#s-panel').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
@@ -364,10 +369,11 @@ $('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redraw
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
-  bereichBenutzt = true;
   S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => bt = v); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
-  $('#s-panel').hidden = true; renderList(); redrawShot(); toast('Schaden übernommen');
+  $('#s-panel').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen');
+  $('#s-info').innerHTML = 'Weiterer Schaden auf <b>diesem</b> Foto? Einfach die nächste Stelle antippen und den Bereich wählen. Für einen Schaden mit eigenem Foto: oben „+ Neuer Schaden“.';
+  bereich = null; zonenSeite = null; zonenZeigen();
 };
 async function analyseVehicle(src){
   stopLive(); const st = $('#s-stage'); $('#s-panel').hidden = true; sel = null;
@@ -376,8 +382,9 @@ async function analyseVehicle(src){
     const c = rasterize(await toImage(src), 1600).canvas;
     shot = {id: Date.now(), canvas: c, objs: []}; fotoSpeicher.set(shot.id, c); fotoAblegen(shot.id, c); lastVehicle = null;
     // Neues Foto für einen neuen Schaden: war der Bereich schon für einen Schaden vergeben, neu wählen lassen
-    if (bereichBenutzt) { bereich = null; zonenSeite = null; bereichBenutzt = false; zonenZeigen(); zeigeBekannte(); }
-    $('#s-info').innerHTML = bereich ? 'Jetzt auf die Schadstelle tippen.' : 'Jetzt oben bei „Wo ist der Schaden?“ den Bereich wählen und dann auf die Schadstelle tippen.'; redrawShot();
+    // Erst Foto, dann Bereich: bei jedem neuen Schadensfoto den Bereich neu wählen
+    bereich = null; zonenSeite = null; zonenZeigen(); zeigeBekannte(); $('#bereich-box').hidden = false;
+    $('#s-info').textContent = 'Jetzt unter dem Foto wählen, wo am Fahrzeug der Schaden ist, und auf die Schadstelle tippen.'; redrawShot();
     if (!$('#kz').value.trim()) c.toBlob(b => b && readPlate(b, true), 'image/jpeg', .92);
   } catch (e) { $('#s-info').textContent = 'Foto konnte nicht geöffnet werden: ' + e.message; }
 }
@@ -388,6 +395,7 @@ $('#s-extra').addEventListener('change', async e => { const f = e.target.files[0
   const uid = zusatzFuer; zusatzFuer = null; stopLive(); $('#s-panel').hidden = true; sel = null;
   try { const c = rasterize(await toImage(f), 1600).canvas; shot = {id: Date.now(), canvas: c, objs: [], zusatz: uid}; fotoSpeicher.set(shot.id, c); fotoAblegen(shot.id, c); }
   catch (err) { toast('Foto konnte nicht geöffnet werden'); return; }
+  $('#bereich-box').hidden = true;
   const n = S.schaeden.findIndex(d => d.uid === uid) + 1, d = S.schaeden[n - 1];
   $('#s-zusatz-t').textContent = `Weiteres Foto zu Schaden ${n}: ${d.art} · ${d.bauteil}`; $('#s-zusatz').hidden = false; $('#s-info').textContent = '';
   redrawShot(); $('#s-stage').scrollIntoView({behavior:'smooth', block:'start'}); });
@@ -796,18 +804,19 @@ function zonenBild(name){
   const tf = rechts ? `matrix(-1 0 0 -1 ${x0 + x1} 210)` : 'matrix(1 0 0 -1 0 210)'; // Front links: rechte Seite gespiegelt
   return `<svg class="zs" viewBox="${x0} 4 ${x1 - x0} 162" aria-hidden="true"><g transform="${tf}">${aus}<path d="${form}" class="fz"/>${r ? `<clipPath id="${id}"><path d="${form}"/></clipPath><rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="hl" clip-path="url(#${id})"/>` : ''}</g></svg>`;
 }
-let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null, bereichBenutzt = false;
+let bereich = null, zonenSeite = null, kBekannt = null, letzteKz = null;
 function zonenZeigen(){
   const box = $('#bereich-box'), Z = ZONEN[fzArt] || ZONEN._, offen = (kBekannt && kBekannt.data) || [];
   const zahl = pre => { const n = offen.filter(d => d.bereich && (d.bereich === pre || d.bereich.startsWith(pre + ' · '))).length; return n ? `<small class="hat">${n} gemeldet</small>` : '<small>&nbsp;</small>'; };
   $('#zonen').innerHTML = Z.map(([n, , geteilt]) => `<button type="button" data-z="${esc(n)}" data-t="${geteilt ? 1 : ''}" aria-pressed="${zonenSeite === n || (!!bereich && (bereich === n || bereich.startsWith(n + ' · ')))}">${zonenBild(n)}${esc(n)}${zahl(n)}</button>`).join('');
   const sub = $('#zonen-sub'); sub.hidden = !zonenSeite;
   if (zonenSeite) sub.innerHTML = teile().map(t => { const n = zonenSeite + ' · ' + t; return `<button type="button" data-z="${esc(n)}" aria-pressed="${bereich === n}">${zonenBild(n)}${esc(t)}${zahl(n)}</button>`; }).join('');
-  $('#bereich-info').innerHTML = bereich ? `Gewählt: <b>${esc(bereich)}</b>. Jetzt Foto machen und auf die Schadstelle tippen.` : (zonenSeite ? (fzArt === 'LKW / Zugmaschine' ? 'Welcher Teil der Seite?' : 'Welches Drittel der Seite?') : 'Noch kein Bereich gewählt.');
+  const schon = bereich && kBekannt ? kBekannt.data.filter(d => d.bereich === bereich).length : 0;
+  $('#bereich-info').innerHTML = bereich ? `Gewählt: <b>${esc(bereich)}</b>.` + (schon ? ` Dort ${schon === 1 ? 'ist schon ein Schaden' : 'sind schon ' + schon + ' Schäden'} gemeldet: <a href="#known" onclick="document.getElementById('known').scrollIntoView({behavior:'smooth'});return false">ansehen</a>, bevor Sie ihn doppelt melden.` : ' Jetzt im Foto auf die Schadstelle tippen.') : (zonenSeite ? (fzArt === 'LKW / Zugmaschine' ? 'Welcher Teil der Seite?' : 'Welches Drittel der Seite?') : 'Noch kein Bereich gewählt.');
 }
 $('#bereich-box').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
   if (b.dataset.t) { zonenSeite = z; bereich = null; } else { bereich = z; if (!z.includes(' · ')) zonenSeite = null; }
-  bereichBenutzt = false; if (shot && !shot.zusatz && bereich) $('#s-info').textContent = 'Jetzt auf die Schadstelle tippen.';
+  if (shot && !shot.zusatz && bereich) $('#s-info').textContent = sel ? '' : 'Jetzt im Foto auf die Schadstelle tippen.';
   zonenZeigen(); zeigeBekannte(); });
 zonenZeigen();
 // Meldung senden
