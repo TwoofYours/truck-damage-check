@@ -24,3 +24,6 @@ Reiter „Sammeln“: Foto aufnehmen, Rahmen um jeden Schaden ziehen, Art wähle
 
 ## Kennzeichen per Foto
 Neben dem Kennzeichen-Feld: „Foto“. Die App liest das Kennzeichen mit PaddleOCR PP-OCRv5 (lokal, onnxruntime-web). Für dunkle oder kontrastarme Fotos werden mehrere Bildvarianten gelesen (aufgehellt, Original, Schatten herausgerechnet) und das häufigste/sicherste Ergebnis übernommen; Alternativen sind antippbar. Die Texterkennung (ca. 13 MB) wird erst beim ersten Kennzeichen-Foto geladen. JS: `await TruckDamageCheck.kennzeichen(file)`.
+
+## Vorschläge importieren
+Eine ZIP-Datei kann neben den Bildern eine `vorschlaege.json` enthalten: `[{"file": "bild.jpg", "ordner": "…", "fz": "LKW / Zugmaschine", "kz": "MÜ-ND 60", "boxes": [["Kratzer", "Stoßstange / Unterfahrschutz", [x0, y0, x1, y1]]], "hinweis": "…"}]` (Koordinaten 0–1). Beim Einlesen sind die Rahmen vorausgefüllt und werden nur noch geprüft.

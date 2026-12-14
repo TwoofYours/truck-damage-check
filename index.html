@@ -522,8 +522,14 @@ async function loadC(file){
   cur = {canvas: r.canvas, boxes: [], name: file.name || 'foto.jpg', ordner: file.ordner || ''}; $('#c-edit').hidden = false;
   const hit = cur.ordner && KLASSE_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cls = hit ? hit[0] : null; cur.vorschlag = hit ? hit[0] : null;
   const fzHit = cur.ordner && FZ_AUS_ORDNER.find(([, re]) => re.test(cur.ordner)); cur.fz = fzHit ? fzHit[0] : (fzLast ?? null);
-  $('#c-pos').textContent = total > 1 ? `Foto ${Math.min(done + 1, total)} von ${total}${cur.ordner ? ' · Ordner: ' + cur.ordner : ''}${hit ? ' · Vorschlag: ' + KLASSEN[hit[0]] : ''}` : (cur.ordner ? 'Ordner: ' + cur.ordner : '');
-  chipsC(); paintC();
+  const v = file.vorschlag;
+  if (v) { const W = r.canvas.width, H = r.canvas.height, idx = (list, name, key) => { let i = list.indexOf(name); if (i < 0 && name) { list.push(name); store.set(key, list.slice(key.includes('klassen') ? 8 : 10)); i = list.length - 1; } return i; };
+    cur.boxes = (v.boxes || []).map(([art, tl, [x0, y0, x1, y1]]) => ({x: x0 * W, y: y0 * H, w: (x1 - x0) * W, h: (y1 - y0) * H, k: idx(KLASSEN, art, 'truckdamage.klassen.extra'), t: idx(BAUTEILE, tl, 'truckdamage.bauteile.extra')}));
+    const fi = FAHRZEUGE.indexOf(v.fz); if (fi >= 0) cur.fz = fi;
+    if (v.kz) { $('#kz').value = v.kz; save(); } else if (loadC.lastOrdner !== cur.ordner) { $('#kz').value = ''; save(); }
+    cur.vorschlagText = `Vorschlag von Claude${v.hinweis ? ': ' + v.hinweis : ''}${cur.boxes.length ? '' : ' · kein Schaden erkannt'} · bitte prüfen, Rahmen löschen oder ergänzen`; }
+  $('#c-pos').textContent = (cur.vorschlagText ? cur.vorschlagText + ' — ' : '') + (total > 1 ? `Foto ${Math.min(done + 1, total)} von ${total}${cur.ordner ? ' · Ordner: ' + cur.ordner : ''}${hit ? ' · Vorschlag: ' + KLASSEN[hit[0]] : ''}` : (cur.ordner ? 'Ordner: ' + cur.ordner : ''));
+  loadC.lastOrdner = cur.ordner; chipsC(); paintC();
 }
 // ZIP lesen ohne Zusatzbibliothek: Inhaltsverzeichnis am Ende, Bilder einzeln entpacken (Deflate über DecompressionStream)
 async function zipImages(file){
@@ -539,16 +545,21 @@ async function zipImages(file){
     const nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true), name = dec.decode(new Uint8Array(cd.buffer, p + 46, nl));
     if (csize === 0xFFFFFFFF || off === 0xFFFFFFFF) { let q = p + 46 + nl; const end = q + xl; while (q < end) { const id = cd.getUint16(q, true), sz = cd.getUint16(q + 2, true); if (id === 1) { let r = q + 4; if (cd.getUint32(p + 24, true) === 0xFFFFFFFF) r += 8; if (csize === 0xFFFFFFFF) { csize = Number(cd.getBigUint64(r, true)); r += 8; } if (off === 0xFFFFFFFF) off = Number(cd.getBigUint64(r, true)); } q += 4 + sz; } }
     p += 46 + nl + xl + cl;
+    if (/(^|\/)vorschlaege\.json$/i.test(name)) { out.vorschlag = {name, method, csize, off}; continue; }
     if (!/\.(jpe?g|png|webp|heic|heif)$/i.test(name) || /(^|\/)(__MACOSX|\.)/.test(name)) continue;
     out.push({name, method, csize, off});
   }
-  return out.map(x => ({name: x.name, load: async () => {
-    const lh = new DataView(await file.slice(x.off, x.off + 30).arrayBuffer()), start = x.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+  const raw = async x => { const lh = new DataView(await file.slice(x.off, x.off + 30).arrayBuffer()), start = x.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
     let blob = file.slice(start, start + x.csize);
     if (x.method === 8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
-    else if (x.method !== 0) throw new Error('Komprimierung nicht unterstützt');
+    else if (x.method !== 0) throw new Error('Komprimierung nicht unterstützt'); return blob; };
+  // Vorschläge (z. B. von Claude vormarkiert): {file, ordner, fz, kz, boxes:[[Art, Bauteil, [x0,y0,x1,y1]]], hinweis}
+  let vor = {}; if (out.vorschlag) { try { for (const v of JSON.parse(await (await raw(out.vorschlag)).text())) vor[v.file] = v; } catch {} }
+  return out.map(x => ({name: x.name, load: async () => {
+    const blob = await raw(x);
     const ext = x.name.split('.').pop().toLowerCase(), f = new File([blob], x.name.split('/').pop(), {type: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : /hei/.test(ext) ? 'image/heic' : 'image/jpeg'});
-    const parts = x.name.split('/'); f.ordner = parts.slice(0, -1).filter(Boolean).slice(-2).join(' / '); return f; }}));
+    const parts = x.name.split('/'); f.ordner = parts.slice(0, -1).filter(Boolean).slice(-2).join(' / ');
+    const v = vor[parts[parts.length - 1]]; if (v) { f.vorschlag = v; if (v.ordner) f.ordner = v.ordner; } return f; }}));
 }
 async function startZip(files){
   try { let list = []; for (const z of files) list = list.concat(await zipImages(z));
