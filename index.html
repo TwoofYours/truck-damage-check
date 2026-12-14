@@ -830,6 +830,7 @@ async function profilLaden(){
   const { data } = sb ? await sb.auth.getSession() : {data:{}}; user = data && data.session ? data.session.user : null; rolle = null;
   if (user) { const r = await sb.from('profile').select('name, rolle').eq('id', user.id).maybeSingle(); rolle = r.data ? r.data.rolle : 'fahrer'; kontoName = (r.data && r.data.name && !r.data.name.includes('@')) ? r.data.name : nameAusMail(user.email); } else kontoName = '';
   kontoZeigen(); bekannteSchaeden(); senden();
+  profilBekannt = true; if (location.hash === '#werkstatt') werkstattLaden(); // direkt aus dem Portal geöffnet: Liste laden, sobald die Anmeldung bekannt ist
 }
 const nameAusMail = m => String(m || '').split('@')[0].split(/[._]+/).filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join(' ');
 let kontoName = '';
@@ -1029,8 +1030,12 @@ $('#s-db').onclick = anWerkstatt;
 addEventListener('sprachwechsel', () => { renderList(); zonenZeigen(); zeigeBekannte(); kontoKopf(); wsInfo(); });
 // Werkstatt-Ansicht (live)
 let wDaten = [], wAlle = [], wUrls = {}, wFotos = [], wNamen = {}, liveKanal = null;
+let profilBekannt = false;
+// beim Zurückkehren in die App (anderer Tab, Handy entsperrt) die Werkstatt-Liste auffrischen
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && location.hash === '#werkstatt' && user) werkstattLaden(); });
 async function werkstattLaden(){
-  const out = $('#w-out'); if (!sb || !user) { out.innerHTML = '<p class="hint">Bitte im Reiter „Schäden“ oben anmelden.</p>'; return; }
+  const out = $('#w-out'); if (sb && !profilBekannt) { out.innerHTML = '<p class="hint">Wird geladen …</p>'; return; }
+  if (!sb || !user) { out.innerHTML = '<p class="hint">Bitte im Reiter „Schäden“ oben anmelden.</p>'; return; }
   if (rolle !== 'werkstatt' && rolle !== 'admin') { out.innerHTML = '<p class="hint">Diese Ansicht ist für die Werkstatt. Ihr Konto hat die Rolle „Fahrer“.</p>'; return; }
   const { data: alle, error } = await sb.from('schaeden_uebersicht').select('*').order('kennzeichen').order('gemeldet_am', {ascending:false});
   if (error) { out.innerHTML = `<p class="hint">Fehler: ${esc(error.message)}</p>`; return; }
