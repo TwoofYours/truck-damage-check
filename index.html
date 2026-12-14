@@ -87,6 +87,10 @@ button:disabled{opacity:.45;cursor:default}
 .pin.gross{width:36px;height:36px;margin:-18px 0 0 -18px}
 .lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 .lbw{position:relative;display:inline-block;max-width:100%}.lbw img{display:block;max-width:100%;max-height:78vh;border-radius:8px}
+.dran{box-shadow:0 0 0 2px var(--y),0 0 0 6px color-mix(in srgb,var(--y) 18%,transparent);border-radius:14px;transition:box-shadow .25s}
+#s-panel .dran{background:color-mix(in srgb,var(--y) 6%,transparent);padding:8px;margin:-8px}
+.dran>.hint:first-child{color:var(--y);font-weight:600}
+button.dran{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--y)}
 .mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .mk{display:flex;flex-direction:column;gap:1px;background:var(--sunk);border-radius:12px;padding:6px 6px 8px;text-decoration:none;color:inherit;font-size:13px;line-height:1.3}
 .mk .ph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--line);margin-bottom:4px}.mk b{font-size:14px}.mk small{color:var(--mute)}
@@ -343,7 +347,10 @@ $('#kz').value = params.get('kennzeichen') || S.kz || ''; $('#pr').value = S.pr 
 const chips = (el, arr, cb) => { el.innerHTML = arr.map(a => `<button type="button" aria-pressed="false">${esc(a)}</button>`).join(''); el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x===b)); cb(b.textContent); }; };
 let nutzbar = null; const fotoSpeicher = new Map();
 // Geführter Ablauf: nach jeder Auswahl zum nächsten Schritt scrollen
-function weiter(ziel){ setTimeout(() => { const el = $(ziel); if (!el || el.closest('[hidden]')) return;
+// den Schritt hervorheben, den die App gerade erwartet
+function markiere(el){ document.querySelectorAll('.dran').forEach(x => x.classList.remove('dran')); if (!el) return;
+  const box = el.id === 'bereich-box' || el.id === 's-add' ? el : el.id === 'zonen-sub' ? el : el.parentElement; box.classList.add('dran'); }
+function weiter(ziel){ markiere(null); setTimeout(() => { const el = $(ziel); if (!el || el.closest('[hidden]')) return; markiere(el);
   // unter der festen Kopfleiste ausrichten, damit die erste Zeile (z. B. die ersten Kacheln) nicht verdeckt ist
   const kopf = document.querySelector('header'), h = kopf ? kopf.getBoundingClientRect().height : 0, r = el.getBoundingClientRect();
   const frei = innerHeight - h - 24, top = r.height < frei ? r.top - h - (frei - r.height) / 2 : r.top - h - 12;
@@ -374,13 +381,13 @@ function tap(e){
   else { $('#s-panel').hidden = false; weiter('#s-bt'); }
 }
 $('#s-neu2').onclick = () => $('#s-file').click();
-$('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redrawShot(); };
+$('#s-cancel').onclick = () => { markiere(null); sel = null; $('#s-panel').hidden = true; redrawShot(); };
 $('#s-add').onclick = () => {
   if (!sel) return; if (!bereich) { toast('Bitte oben wählen, wo am Fahrzeug der Schaden ist'); $('#bereich-box').scrollIntoView({behavior:'smooth', block:'center'}); return; } if (!bt) { toast('Bitte Bauteil wählen'); return; } if (!art) { toast('Bitte Schadensart wählen'); return; }
   if (nutzbar == null) { toast('Bitte angeben, ob das Fahrzeug weiter nutzbar ist'); return; }
   S.schaeden.push({uid: crypto.randomUUID(), kz: $('#kz').value.trim(), bereich, nutzbar, art, schwere: stufe || 'nicht angegeben', bauteil: bt, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
   save(); sel = null; art = stufe = bt = null; nutzbar = null; chips($('#s-bt'), BAUTEILE, v => { bt = v; weiter('#s-art'); }); $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => { art = v; weiter('#s-sev'); }); chips($('#s-sev'), STUFEN, v => { stufe = v; weiter('#s-use'); }); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => { nutzbar = v.startsWith('ja'); weiter('#s-add'); });
-  $('#s-panel').hidden = true; $('#bereich-box').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen'); weiter('#s-db');
+  markiere(null); $('#s-panel').hidden = true; $('#bereich-box').hidden = true; renderList(); redrawShot(); neuTitel(); toast('Schaden übernommen'); weiter('#s-db');
   $('#s-info').innerHTML = `Weiterer Schaden auf <b>diesem</b> Foto? Einfach die nächste Stelle antippen, der Bereich (${esc(bereich)}) bleibt. Für einen Schaden mit eigenem Foto: „+ Neuer Schaden“.`;
 };
 async function analyseVehicle(src){
