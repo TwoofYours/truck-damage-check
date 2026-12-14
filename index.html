@@ -25,6 +25,14 @@ header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88
 .top{max-width:760px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}
 h1{margin:0;font-size:19px;line-height:1.2;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
 h1::before{content:"";width:22px;height:22px;border-radius:7px;background:var(--y);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.konto{position:relative;margin-left:auto}
+#konto-btn{min-height:34px;padding:4px 12px 4px 4px;border-radius:999px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+#konto-btn.aus{padding:4px 14px}
+#konto-btn .ini{width:26px;height:26px;border-radius:50%;background:var(--y);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600}
+#konto-menu{position:absolute;right:0;top:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);padding:12px 14px;min-width:220px;z-index:10;font-size:14px}
+#konto-menu small{display:block;color:var(--mute);overflow-wrap:anywhere}
+#konto-menu button{width:100%;margin-top:10px}
+@media (max-width:420px){#konto-btn .nm{display:none}#konto-btn{padding:4px}}
 .status{font-size:13px;color:var(--mute);display:flex;gap:7px;align-items:center}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--line2)}.dot.on{background:var(--ok)}
 .bar{transition:opacity .4s;height:2px;background:transparent;max-width:760px;margin:8px auto 0;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--y);width:0;transition:width .3s}
@@ -98,7 +106,8 @@ pre{background:var(--sunk);border:1px solid var(--line);border-radius:12px;paddi
 <header>
   <div class="top">
     <h1>Truck Damage Check</h1>
-    <div class="status"><span class="dot" id="dot"></span><span id="stat">Bildmodell wird geladen …</span></div>
+    <div class="konto"><button type="button" id="konto-btn" aria-haspopup="true" aria-expanded="false">Anmelden</button><div id="konto-menu" hidden></div></div>
+    <div class="status" style="flex-basis:100%"><span class="dot" id="dot"></span><span id="stat">Bildmodell wird geladen …</span></div>
   </div>
   <div class="bar"><i id="prog"></i></div>
   <nav>
@@ -333,7 +342,7 @@ const chips = (el, arr, cb) => { el.innerHTML = arr.map(a => `<button type="butt
 let nutzbar = null; const fotoSpeicher = new Map();
 chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v); chips($('#s-use'), ['ja, weiter nutzbar','nein, nicht nutzbar'], v => nutzbar = v.startsWith('ja'));
 function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); store.set('truckdamage.protokoll.v1', S); }
-['input','change'].forEach(ev => { $('#kz').addEventListener(ev, save); $('#pr').addEventListener(ev, save); });
+['input','change'].forEach(ev => { $('#kz').addEventListener(ev, save); $('#pr').addEventListener(ev, save); }); $('#pr').addEventListener('input', () => { $('#pr').dataset.auto = '0'; });
 function thumb(canvas, x, y){ const c = document.createElement('canvas'), s = 160; c.width = c.height = s; const W = canvas.width, H = canvas.height, side = Math.min(W,H)*.35, cx = x/1000*W, cy = y/1000*H; c.getContext('2d').drawImage(canvas, Math.max(0,Math.min(W-side,cx-side/2)), Math.max(0,Math.min(H-side,cy-side/2)), side, side, 0, 0, s, s); return c.toDataURL('image/jpeg', .7); }
 function renderList(){
   const L = S.schaeden; $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
@@ -655,14 +664,29 @@ let user = null, rolle = null;
 const normKz = s => String(s || '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*-\s*/g, '-').trim();
 async function profilLaden(){
   const { data } = sb ? await sb.auth.getSession() : {data:{}}; user = data && data.session ? data.session.user : null; rolle = null;
-  if (user) { const r = await sb.from('profile').select('name, rolle').eq('id', user.id).maybeSingle(); rolle = r.data ? r.data.rolle : 'fahrer'; }
+  if (user) { const r = await sb.from('profile').select('name, rolle').eq('id', user.id).maybeSingle(); rolle = r.data ? r.data.rolle : 'fahrer'; kontoName = (r.data && r.data.name && !r.data.name.includes('@')) ? r.data.name : nameAusMail(user.email); } else kontoName = '';
   kontoZeigen(); bekannteSchaeden();
 }
+const nameAusMail = m => String(m || '').split('@')[0].split(/[._]+/).filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join(' ');
+let kontoName = '';
+function kontoKopf(){
+  const b = $('#konto-btn'), menu = $('#konto-menu'); if (!b) return;
+  if (!user) { b.className = 'aus'; b.textContent = 'Anmelden'; menu.hidden = true; b.setAttribute('aria-expanded','false');
+    b.onclick = () => { location.hash = '#schaden'; setTimeout(() => { $('#acct').scrollIntoView({behavior:'smooth', block:'center'}); const m = $('#a-mail'); m && m.focus(); }, 50); }; return; }
+  const ini = kontoName.split(' ').filter(Boolean).map(t => t[0]).slice(0, 2).join('').toUpperCase() || '?';
+  b.className = ''; b.innerHTML = `<span class="ini">${esc(ini)}</span><span class="nm">${esc(kontoName.split(' ')[0] || kontoName)}</span>`;
+  menu.innerHTML = `<b>${esc(kontoName)}</b><small>${esc(user.email)}</small><small>Rolle: ${esc(rolle === 'werkstatt' ? 'Werkstatt' : rolle === 'admin' ? 'Admin' : 'Fahrer')}</small><button type="button" id="a-out">Abmelden</button>`;
+  b.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; b.setAttribute('aria-expanded', String(!menu.hidden)); };
+  $('#a-out').onclick = async () => { menu.hidden = true; await sb.auth.signOut(); profilLaden(); };
+}
+document.addEventListener('click', e => { const m = $('#konto-menu'); if (m && !m.hidden && !e.target.closest('.konto')) { m.hidden = true; $('#konto-btn').setAttribute('aria-expanded','false'); } });
 function kontoZeigen(){
   const el = $('#acct');
-  if (!sb) { el.innerHTML = '<p class="hint" style="margin:0">Datenbank nicht erreichbar (offline). Erfassen geht trotzdem, senden später.</p>'; return; }
-  if (user) { el.innerHTML = `<div class="row" style="align-items:center;justify-content:space-between"><span>Angemeldet: <b>${esc(user.email)}</b> · ${esc(rolle === 'werkstatt' ? 'Werkstatt' : rolle === 'admin' ? 'Admin' : 'Fahrer')}</span><button type="button" id="a-out" style="min-height:36px">Abmelden</button></div>`;
-    $('#a-out').onclick = async () => { await sb.auth.signOut(); profilLaden(); }; return; }
+  kontoKopf();
+  if (!sb) { el.hidden = false; el.innerHTML = '<p class="hint" style="margin:0">Datenbank nicht erreichbar (offline). Erfassen geht trotzdem, senden später.</p>'; return; }
+  if (user) { el.hidden = true; el.innerHTML = '';
+    const pr = $('#pr'); if (kontoName && (!pr.value.trim() || pr.dataset.auto === '1')) { pr.value = kontoName; pr.dataset.auto = '1'; save(); } return; }
+  el.hidden = false;
   el.innerHTML = `<b>Anmelden, um Schäden an die Werkstatt zu senden</b>
     <div class="row"><input id="a-mail" type="email" autocomplete="email" placeholder="E-Mail-Adresse" style="flex:1 1 220px"><button type="button" id="a-send">Anmeldelink senden</button></div>
     <div class="row" id="a-code-row" hidden><input id="a-code" inputmode="numeric" autocomplete="one-time-code" placeholder="Code aus der E-Mail" style="flex:1 1 160px"><button type="button" class="pri" id="a-ok">Anmelden</button></div>
