@@ -28,9 +28,10 @@ h1::before{content:"";width:22px;height:22px;border-radius:7px;background:var(--
 .status{font-size:13px;color:var(--mute);display:flex;gap:7px;align-items:center}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--line2)}.dot.on{background:var(--ok)}
 .bar{transition:opacity .4s;height:2px;background:transparent;max-width:760px;margin:8px auto 0;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--y);width:0;transition:width .3s}
-nav{max-width:760px;margin:8px auto 0;display:flex;gap:4px;background:var(--sunk);padding:4px;border-radius:12px;width:fit-content}
-nav a{text-align:center;padding:7px 16px;color:var(--mute);text-decoration:none;font-weight:500;font-size:15px;border-radius:9px;min-height:36px;display:flex;align-items:center}
+nav{max-width:760px;margin:8px auto 0;display:flex;gap:4px;background:var(--sunk);padding:4px;border-radius:12px;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box}
+nav a{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:7px 16px;color:var(--mute);text-decoration:none;font-weight:500;font-size:15px;border-radius:9px;min-height:36px;display:flex;align-items:center}
 nav a[aria-current]{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+@media (max-width:520px){nav{width:calc(100% - 24px);gap:2px}nav a{flex:1 1 auto;padding:7px 6px;font-size:13.5px}}
 main{max-width:760px;margin:0 auto;padding:24px 16px 80px}
 section[hidden]{display:none}
 h2{font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:600;letter-spacing:-.015em}
