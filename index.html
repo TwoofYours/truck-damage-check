@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Truck Damage Check</title>
+<meta name="claude:search" content="Mobile Web-App, die ein kleines Bildmodell (Mirage) lokal im Browser ausführt, um Schäden an LKWs per Foto zu dokumentieren: Fahrzeug, Bauteile und Kennzeichen werden erkannt, Schadstellen per Tipp markiert und als Protokoll mit JSON-Schnittstelle ausgegeben. Schwarz-weiße Oberfläche mit Signalgelb.">
+<meta name="theme-color" content="#ffe600">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Damage Check">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#f2f2ef);--mute:light-dark(#5c5c58,#a9a9a3);--plane:light-dark(#d8d8d4,#2b2b29);--line:light-dark(#111111,#f2f2ef);--y:#ffe600;--ok:#17a34a;--warn:#ffb000;--bad:#e5372b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,-apple-system,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+header{background:var(--y);color:#111;padding:14px 16px 0}
+.top{max-width:960px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:700;letter-spacing:-.01em}
+.status{font-size:14px;display:flex;gap:8px;align-items:center;padding-bottom:4px}
+.dot{width:10px;height:10px;border-radius:50%;background:#111;opacity:.25}.dot.on{opacity:1;background:#111}
+.bar{height:4px;background:rgba(0,0,0,.15);max-width:960px;margin:8px auto 0}.bar i{display:block;height:100%;background:#111;width:0;transition:width .2s}
+nav{max-width:960px;margin:10px auto 0;display:flex;gap:2px}
+nav a{flex:1;text-align:center;padding:12px 6px;color:#111;text-decoration:none;font-weight:500;border-bottom:4px solid transparent;min-height:44px}
+nav a[aria-current]{border-color:#111;font-weight:700}
+main{max-width:960px;margin:0 auto;padding:18px 16px 60px}
+section[hidden]{display:none}
+h2{font-size:24px;line-height:1.1;margin:0 0 6px}
+h3{font-size:17px;margin:22px 0 8px}
+p.lead{color:var(--mute);margin:0 0 16px;max-width:65ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute);flex:1 1 200px}
+input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:0;padding:10px 12px;min-height:44px;width:100%}
+button,.btn{font:inherit;font-weight:700;font-size:16px;min-height:48px;padding:10px 18px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+button.pri,.btn.pri{background:#111;color:#fff;border-color:#111}
+:root[data-theme=dark] button.pri,:root[data-theme=dark] .btn.pri{background:var(--y);color:#111;border-color:var(--y)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.pri,:root:not([data-theme=light]) .btn.pri{background:var(--y);color:#111;border-color:var(--y)}}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.capture{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.capture>*{flex:1 1 160px}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0}
+.stage{position:relative;background:var(--plane);min-height:240px;display:grid;place-items:center;margin-top:4px}
+.stage canvas,.stage video{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.stage .empty{color:var(--mute);padding:40px 20px;text-align:center}
+.busy{position:absolute;left:0;right:0;bottom:0;background:#111;color:#fff;font-size:14px;padding:8px 12px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:44px;padding:8px 12px;font-weight:500;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--y);color:#111;border-color:#111}
+.panel{border:2px solid var(--line);padding:14px;margin-top:12px;display:grid;gap:12px}
+.panel[hidden]{display:none}
+.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.list li{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center;border-top:2px solid var(--plane);padding-top:8px}
+.list img{width:72px;height:72px;object-fit:cover;background:var(--plane)}
+.list b{display:block}.list small{color:var(--mute)}
+.list button{min-height:44px;padding:6px 12px;font-weight:500}
+.verdict{padding:18px;margin-top:14px;color:#111;display:grid;gap:4px}
+.verdict b{font-size:28px;line-height:1.1}
+.v-ok{background:var(--ok);color:#fff}.v-warn{background:var(--warn)}.v-bad{background:var(--bad);color:#fff}.v-none{background:var(--plane);color:var(--ink)}
+.kv{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:6px 14px;margin:0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+.doctype{font-size:40px;line-height:1.05;font-weight:700;margin:16px 0 2px}
+details{margin-top:14px;border-top:2px solid var(--plane);padding-top:8px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+pre{background:var(--plane);padding:12px;font-size:13px;line-height:1.45;margin:8px 0;white-space:pre}
+.ocr{font-size:15px;margin:6px 0;padding-left:18px}.ocr li.hit{background:var(--y);color:#111}
+.note{border-left:6px solid var(--y);padding:8px 12px;background:var(--plane);font-size:15px;margin:14px 0}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;font-size:15px;z-index:9;max-width:90vw}
+.toast[hidden]{display:none}
+.copyarea{width:100%;min-height:140px;font-size:13px;margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Truck Damage Check</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="stat">Bildmodell wird geladen …</span></div>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <nav>
+    <a href="#schaden" data-v="schaden">Schäden</a>
+    <a href="#schnittstelle" data-v="schnittstelle">Schnittstelle</a>
+  </nav>
+</header>
+<main>
+
+<section id="v-schaden">
+  <h2>Schäden am Fahrzeug dokumentieren</h2>
+  <p class="lead">Foto machen, Mirage erkennt Fahrzeug, Bauteile und Kennzeichen. Auf die Schadstelle tippen, Art wählen, fertig.</p>
+  <div class="row">
+    <label class="f">Kennzeichen<input id="kz" autocomplete="off" placeholder="wird aus dem Foto gelesen"></label>
+    <label class="f">Fahrer / Prüfer<input id="pr" autocomplete="name"></label>
+  </div>
+  <div class="capture">
+    <label class="btn pri file">Foto aufnehmen<input type="file" accept="image/*" capture="environment" id="s-cam"></label>
+    <label class="btn file">Bild wählen<input type="file" accept="image/*" id="s-file"></label>
+    <button id="s-live" type="button">Live-Kamera</button>
+  </div>
+  <div class="stage" id="s-stage"><div class="empty">Noch kein Foto. Tipp: ganzes Fahrzeug oder Fahrzeugseite aufnehmen.</div></div>
+  <p class="hint" id="s-info"></p>
+  <div class="panel" id="s-panel" hidden>
+    <div><b>Schaden an: <span id="s-part">–</span></b></div>
+    <div class="chips" id="s-art"></div>
+    <div class="chips" id="s-sev"></div>
+    <label class="f">Notiz<input id="s-note" placeholder="z. B. ca. 10 cm, Lack ab"></label>
+    <div class="actions" style="margin:0"><button class="pri" id="s-add" type="button">Schaden übernehmen</button><button id="s-cancel" type="button">Abbrechen</button></div>
+  </div>
+  <h3>Protokoll <span id="s-count"></span></h3>
+  <ul class="list" id="s-list"></ul>
+  <p class="hint" id="s-empty">Noch keine Schäden erfasst.</p>
+  <div class="actions">
+    <button class="pri" id="s-send" type="button">Protokoll übergeben</button>
+    <button id="s-txt" type="button">Als Text kopieren</button>
+    <button id="s-json" type="button">JSON kopieren</button>
+    <button id="s-new" type="button">Neues Fahrzeug</button>
+  </div>
+  <div class="note">Mirage erkennt Fahrzeuge, Bauteile und Schrift, aber <b>keine Schäden selbst</b>: Das Modell wurde nicht auf Dellen oder Kratzer trainiert. Deshalb markieren Sie die Stelle per Tipp. Für eine automatische Schadenserkennung kann später ein darauf trainiertes Modell (z. B. YOLO) an derselben Stelle eingesetzt werden.</div>
+</section>
+
+<section id="v-dokument" hidden>
+  <h2>Dokument erkennen und abgleichen</h2>
+  <p class="lead">Beleg fotografieren. Die App erkennt die Art (Lieferschein, CMR, Rechnung …), liest Nummern, Daten und Beträge und prüft Ihre Soll-Nummer.</p>
+  <div class="row">
+    <label class="f">Soll-Nummer zum Abgleich<input id="soll" autocomplete="off" placeholder="z. B. LS-2026-48213"></label>
+  </div>
+  <div class="capture">
+    <label class="btn pri file">Dokument fotografieren<input type="file" accept="image/*" capture="environment" id="d-cam"></label>
+    <label class="btn file">Bild wählen<input type="file" accept="image/*" id="d-file"></label>
+  </div>
+  <div class="stage" id="d-stage"><div class="empty">Dokument flach, gerade und gut beleuchtet aufnehmen, möglichst formatfüllend.</div></div>
+  <div id="d-out"></div>
+</section>
+
+<section id="v-schnittstelle" hidden>
+  <h2>Als Modul aus anderer Software aufrufen</h2>
+  <p class="lead">Das Modul liefert sein Ergebnis als JSON. Kein Server nötig, das Modell läuft im Browser des Geräts.</p>
+  <h3>1. Per Link</h3>
+  <p>„Protokoll übergeben“ schickt das Ergebnis an die Rücksprung-Adresse (Parameter <code>ergebnis</code>, ohne Fotos).</p>
+  <pre>https://IHRNAME.github.io/truck-damage-check/?kennzeichen=HH-AB-1234&amp;zurueck=https://ihre-app.de/rueckgabe</pre>
+  <h3>2. Eingebettet (iframe + postMessage)</h3>
+  <pre>const f = document.querySelector('iframe#damage');
+// Foto analysieren: Fahrzeug, Bauteile, Kennzeichen
+f.contentWindow.postMessage({ modul: 'schaden', bild: datei, id: 1 }, '*');
+window.addEventListener('message', e =&gt; {
+  if (e.data?.typ === 'lkwcheck.ergebnis') console.log(e.data.ergebnis);
+});</pre>
+  <p>Das fertige Protokoll aus der Bedienung geht ebenfalls als <code>lkwcheck.ergebnis</code> an die einbettende Seite.</p>
+  <h3>3. Direkt im Code</h3>
+  <pre>await LkwCheck.bereit();
+const fz  = await LkwCheck.fahrzeug(fileOderBlob);
+const roh = await LkwCheck.mirage(fileOderBlob, { sections: ['objects','text'] });</pre>
+  <h3>Protokoll (Beispiel)</h3>
+  <pre>{
+  "modul": "schaden",
+  "kennzeichen": "HH-AB 1234",
+  "pruefer": "M. Muster",
+  "fahrzeug": "LKW",
+  "schaeden": [{ "nr": 1, "art": "Delle", "schwere": "mittel", "bauteil": "Stoßstange",
+                 "position": "unten links im Bild", "notiz": "ca. 10 cm", "zeit": "14.12.2026 13:05",
+                 "foto": "data:image/jpeg;base64,…" }]
+}</pre>
+  <div class="note">Mirage erkennt Fahrzeug, Bauteile und Kennzeichen, aber keine Schäden. Für automatische Schadenserkennung wird ein darauf trainiertes Modell (z. B. YOLO, RT-DETR) ergänzt; die Schnittstelle bleibt gleich.</div>
+  <div class="note">Offline auf dem iPhone: Seite einmal in Safari öffnen, warten bis „Mirage bereit“, dann Teilen → „Zum Home-Bildschirm“.</div>
+</section>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const params = (() => { try { return new URLSearchParams(location.search) } catch { return new URLSearchParams() } })();
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`}
+
+// ---------- Mirage im Worker ----------
+let worker, ready = false, seq = 0; const pending = new Map(); let readyP;
+function startWorker(){
+  readyP = new Promise((res, rej) => {
+    try { worker = new Worker('worker.js'); } catch (e) { rej(e); return; }
+    worker.onmessage = e => {
+      const d = e.data;
+      if (d.progress) { const {got,total,label}=d.progress; const mb=(got/1048576).toFixed(1);
+        $('#stat').textContent = `${label} lädt … ${mb}${total?' / '+(total/1048576).toFixed(1):''} MB`;
+        if (label==='Mirage-Modell' && total) $('#prog').style.width = Math.round(got/total*100)+'%'; return; }
+      const p = pending.get(d.id); if (!p) return; pending.delete(d.id);
+      d.ok ? p.res(d) : p.rej(new Error(d.error));
+    };
+    worker.onerror = e => rej(new Error(e.message || 'Worker-Fehler'));
+    call({cmd:'init'}).then(d => { ready = true; $('#dot').classList.add('on'); $('#prog').style.width='100%';
+      $('#stat').textContent = 'Mirage bereit, rechnet lokal'; res(); }, rej);
+  });
+  readyP.catch(e => { $('#stat').textContent = 'Modell nicht geladen: ' + e.message; });
+}
+function call(msg, transfer){ return new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, ...msg}, transfer || []); }); }
+
+async function toImage(src){
+  if (src instanceof HTMLCanvasElement || src instanceof HTMLVideoElement) return src;
+  if (typeof src === 'string') { const r = await fetch(src); src = await r.blob(); }
+  const url = URL.createObjectURL(src);
+  try { const img = new Image(); img.src = url; await img.decode(); return img; }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+function rasterize(img, maxSide){
+  const w0 = img.videoWidth || img.naturalWidth || img.width, h0 = img.videoHeight || img.naturalHeight || img.height;
+  const s = Math.min(1, maxSide / Math.max(w0, h0)), w = Math.round(w0*s), h = Math.round(h0*s);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data, rgb = new Uint8Array(w*h*3);
+  for (let i=0,j=0;i<px.length;i+=4){rgb[j++]=px[i];rgb[j++]=px[i+1];rgb[j++]=px[i+2]}
+  return {canvas:c, rgb, width:w, height:h};
+}
+async function mirage(src, options, {maxSide=1024, language='de', keywords=null}={}){
+  await readyP;
+  const r = rasterize(await toImage(src), maxSide);
+  const d = await call({cmd:'describe', rgb:r.rgb, width:r.width, height:r.height, options, language, keywords}, [r.rgb.buffer]);
+  return {result:d.result, ms:d.ms, canvas:r.canvas};
+}
+
+// ---------- Zeichnen ----------
+function draw(stage, base, boxes, marks){
+  let c = stage.querySelector('canvas.view');
+  if (!c) { stage.innerHTML=''; c = document.createElement('canvas'); c.className='view'; stage.append(c); }
+  c.width = base.width; c.height = base.height;
+  const g = c.getContext('2d'); g.drawImage(base, 0, 0);
+  const W = c.width, H = c.height, lw = Math.max(2, W/300), fs = Math.max(13, W/45);
+  g.font = `600 ${fs}px "Hanken Grotesk",system-ui,sans-serif`; g.lineWidth = lw;
+  for (const b of boxes || []) {
+    const [x1,y1,x2,y2] = b.bbox, x=x1/1000*W, y=y1/1000*H, w=(x2-x1)/1000*W, h=(y2-y1)/1000*H;
+    if (b.hit) { g.fillStyle = 'rgba(255,230,0,.45)'; g.fillRect(x,y,w,h); } g.strokeStyle = b.hit ? '#111' : (b.color || '#ffe600'); g.setLineDash(b.dash ? [lw*3,lw*2] : []); g.strokeRect(x,y,w,h); g.setLineDash([]);
+    if (b.label) { const t = b.label, tw = g.measureText(t).width + 10; g.fillStyle = '#111'; g.fillRect(x, Math.max(0,y-fs-6), tw, fs+6); g.fillStyle = '#ffe600'; g.fillText(t, x+5, Math.max(fs, y-5)); }
+  }
+  for (const m of marks || []) {
+    const x = m.x/1000*W, y = m.y/1000*H, r = Math.max(14, W/40);
+    g.beginPath(); g.arc(x,y,r,0,7); g.fillStyle='#e5372b'; g.fill(); g.lineWidth=lw; g.strokeStyle='#fff'; g.stroke();
+    g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(m.n, x, y+1); g.textAlign='start'; g.textBaseline='alphabetic';
+  }
+  return c;
+}
+function busy(stage, t){ let b = stage.querySelector('.busy'); if (!t) { b && b.remove(); return; } if (!b) { b = document.createElement('div'); b.className='busy'; stage.append(b); } b.textContent = t; }
+
+// ---------- Logik Fahrzeug ----------
+const VEH = /lkw|truck|auto|wagen|fahrzeug|bus|anhänger|auflieger|transporter|van|car|sattel|zugmaschine|pkw|kipper|lastwagen|lastkraftwagen|vehicle|sportwagen/i;
+const PLATE_LINE = /^(?:D\s+)?([A-ZÄÖÜ]{1,3})[\s-]{1,2}([A-Z]{1,2})[\s-]?(\d{1,4})\s?([EH])?$/;
+const PLATE_LABEL = /(?:kennz\w*|kfz[\w.-]*|amtl\w*\.?|plate|zugmaschine|auflieger|anh[äa]nger)\s*[:.]?\s*([A-ZÄÖÜ]{1,3})[\s-]{1,2}([A-Z]{1,2})[\s-]?(\d{1,4})\s?([EH])?\b/i;
+function plateFrom(texts){ for (const t of texts||[]) { const s = String(t.string||t).trim(); const m = s.toUpperCase().match(PLATE_LINE) || s.match(PLATE_LABEL); if (m) return `${m[1].toUpperCase()}-${m[2].toUpperCase()} ${m[3]}${m[4]||''}`; } return ''; }
+async function fahrzeug(src){
+  const {result, ms, canvas} = await mirage(src, {sections:['scene','objects','text'], fields:['bbox','score'], max_objects:12}, {maxSide:1024});
+  const objs = result.objects || [];
+  const veh = objs.filter(o => VEH.test(o.name)).sort((a,b)=>area(b)-area(a))[0];
+  return {modul:'schaden', zeitpunkt:new Date().toISOString(), dauer_ms:ms,
+    fahrzeug: veh ? veh.name : null,
+    bauteile: objs.filter(o => o !== veh).map(o => ({name:o.name, bbox:o.bbox, score:o.score})),
+    kennzeichen: plateFrom(result.text), text:(result.text||[]).map(t=>t.string), szene: result.scene || null,
+    hinweis:'Mirage erkennt Fahrzeug, Bauteile und Schrift, aber keine Schäden. Schadstellen werden manuell markiert.', _canvas:canvas, _objs:objs};
+}
+const area = o => (o.bbox[2]-o.bbox[0])*(o.bbox[3]-o.bbox[1]);
+function partAt(objs, x, y){
+  const inside = objs.filter(o => x>=o.bbox[0]&&x<=o.bbox[2]&&y>=o.bbox[1]&&y<=o.bbox[3]);
+  const parts = inside.filter(o => !VEH.test(o.name) && area(o) < 700000).sort((a,b)=>area(a)-area(b));
+  if (parts[0]) return parts[0].name;
+  const v = inside.filter(o => VEH.test(o.name))[0]; return v ? v.name + ' (Bauteil nicht erkannt)' : 'nicht zugeordnet';
+}
+const posText = (x,y) => `${y<333?'oben':y<666?'Mitte':'unten'} ${x<333?'links':x<666?'mittig':'rechts'} im Bild`;
+
+// ---------- UI Fahrzeug ----------
+const ARTEN = ['Delle','Kratzer','Riss','Bruch','Verformung','Fehlteil','Lackschaden','Sonstiges'], STUFEN = ['leicht','mittel','schwer'];
+let S = store.get('lkwcheck.schaden.v1') || {kz:'', pr:'', schaeden:[]};
+let shot = null, sel = null, art = null, stufe = null;
+$('#kz').value = params.get('kennzeichen') || S.kz || ''; $('#pr').value = S.pr || '';
+const chips = (el, arr, cb) => { el.innerHTML = arr.map(a => `<button type="button" aria-pressed="false">${esc(a)}</button>`).join(''); el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x===b)); cb(b.textContent); }; };
+chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v);
+function save(){ S.kz = $('#kz').value.trim(); S.pr = $('#pr').value.trim(); store.set('lkwcheck.schaden.v1', S); }
+['input','change'].forEach(ev => { $('#kz').addEventListener(ev, save); $('#pr').addEventListener(ev, save); });
+function thumb(canvas, x, y){ const c = document.createElement('canvas'), s = 160; c.width = c.height = s; const W = canvas.width, H = canvas.height, side = Math.min(W,H)*.35, cx = x/1000*W, cy = y/1000*H; c.getContext('2d').drawImage(canvas, Math.max(0,Math.min(W-side,cx-side/2)), Math.max(0,Math.min(H-side,cy-side/2)), side, side, 0, 0, s, s); return c.toDataURL('image/jpeg', .7); }
+function renderList(){
+  const L = S.schaeden; $('#s-count').textContent = L.length ? `(${L.length})` : ''; $('#s-empty').hidden = !!L.length;
+  $('#s-list').innerHTML = L.map((d,i) => `<li><img alt="" src="${esc(d.foto)}"><div><b>${i+1}. ${esc(d.art)} · ${esc(d.schwere)}</b><small>${esc(d.bauteil)} · ${esc(d.position)} · ${esc(d.zeit)}${d.notiz?' · '+esc(d.notiz):''}</small></div><button type="button" data-del="${i}">Löschen</button></li>`).join('');
+}
+$('#s-list').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; S.schaeden.splice(+b.dataset.del, 1); save(); renderList(); redrawShot(); };
+function redrawShot(){ if (!shot) return; const marks = S.schaeden.filter(d => d.foto_id === shot.id).map(d => ({x:d.x, y:d.y, n:S.schaeden.indexOf(d)+1})); if (sel) marks.push({x:sel.x, y:sel.y, n:'+'}); const c = draw($('#s-stage'), shot.canvas, shot.objs.map(o => ({bbox:o.bbox, label:o.name, dash:!VEH.test(o.name), color: VEH.test(o.name)?'#ffe600':'#ffffff'})), marks); c.onclick = tap; }
+function tap(e){
+  if (!shot) return; const r = e.currentTarget.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left)/r.width*1000), y = Math.round((e.clientY - r.top)/r.height*1000);
+  sel = {x, y, part: partAt(shot.objs, x, y)}; $('#s-part').textContent = sel.part; $('#s-panel').hidden = false; redrawShot();
+  $('#s-panel').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+$('#s-cancel').onclick = () => { sel = null; $('#s-panel').hidden = true; redrawShot(); };
+$('#s-add').onclick = () => {
+  if (!sel) return; if (!art) { toast('Bitte Schadensart wählen'); return; }
+  S.schaeden.push({art, schwere: stufe || 'nicht angegeben', bauteil: sel.part, position: posText(sel.x, sel.y), x: sel.x, y: sel.y, notiz: $('#s-note').value.trim(), zeit: stamp(), foto_id: shot.id, foto: thumb(shot.canvas, sel.x, sel.y)});
+  save(); sel = null; art = stufe = null; $('#s-note').value = ''; chips($('#s-art'), ARTEN, v => art = v); chips($('#s-sev'), STUFEN, v => stufe = v);
+  $('#s-panel').hidden = true; renderList(); redrawShot(); toast('Schaden übernommen');
+};
+async function analyseVehicle(src){
+  stopLive(); const st = $('#s-stage'); $('#s-panel').hidden = true; sel = null;
+  if (!st.querySelector('canvas.view')) st.innerHTML = '<div class="empty">Bild wird vorbereitet …</div>';
+  busy(st, ready ? 'Mirage analysiert …' : 'Warte auf Bildmodell …');
+  try {
+    const r = await fahrzeug(src);
+    shot = {id: Date.now(), canvas: r._canvas, objs: r._objs};
+    if (r.kennzeichen && !$('#kz').value) { $('#kz').value = r.kennzeichen; save(); }
+    const parts = r.bauteile.map(b => b.name);
+    $('#s-info').textContent = `${r.fahrzeug ? 'Erkannt: ' + r.fahrzeug : 'Kein Fahrzeug sicher erkannt'}${parts.length ? ' · Bauteile: ' + [...new Set(parts)].join(', ') : ''}${r.kennzeichen ? ' · Kennzeichen: ' + r.kennzeichen : ''} · ${r.dauer_ms} ms lokal. Jetzt auf die Schadstelle tippen.`;
+    redrawShot(); lastVehicle = r;
+  } catch (e) { $('#s-info').textContent = 'Analyse fehlgeschlagen: ' + e.message; }
+  busy(st, null);
+}
+let lastVehicle = null;
+const onPick = (inp, fn) => inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) fn(f); });
+onPick($('#s-cam'), analyseVehicle); onPick($('#s-file'), analyseVehicle);
+
+// Live-Kamera (nur wo der Browser sie erlaubt, z. B. selbst gehostet)
+let stream = null, liveOn = false;
+async function startLive(){
+  if (liveOn) { const v = $('#s-stage video'); if (v) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v,0,0); analyseVehicle(c); } return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1280}}, audio:false}); }
+  catch { toast('Live-Kamera hier nicht erlaubt. Bitte „Foto aufnehmen“ nutzen.'); return; }
+  liveOn = true; $('#s-live').textContent = 'Foto aus Live-Bild';
+  const st = $('#s-stage'); st.innerHTML = ''; const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.srcObject = stream; st.append(v); await v.play();
+  const ov = document.createElement('canvas'); ov.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; st.append(ov);
+  const loop = async () => {
+    if (!liveOn) return;
+    if (ready && v.videoWidth) {
+      try { const {result} = await mirage(v, {sections:['objects'], fields:['bbox','score'], max_objects:8}, {maxSide:512});
+        const r = v.getBoundingClientRect(); ov.width = r.width; ov.height = r.height;
+        const s = Math.min(r.width/v.videoWidth, r.height/v.videoHeight), w = v.videoWidth*s, h = v.videoHeight*s, ox = (r.width-w)/2, oy = (r.height-h)/2;
+        const g = ov.getContext('2d'); g.clearRect(0,0,ov.width,ov.height); g.lineWidth = 2; g.font = '600 13px system-ui';
+        for (const o of result.objects || []) { const [a,b,c2,d] = o.bbox; g.strokeStyle = '#ffe600'; g.strokeRect(ox+a/1000*w, oy+b/1000*h, (c2-a)/1000*w, (d-b)/1000*h); g.fillStyle = '#111'; g.fillRect(ox+a/1000*w, oy+b/1000*h, g.measureText(o.name).width+8, 18); g.fillStyle = '#ffe600'; g.fillText(o.name, ox+a/1000*w+4, oy+b/1000*h+13); }
+      } catch {}
+    }
+    setTimeout(loop, 400);
+  };
+  loop();
+}
+function stopLive(){ if (!liveOn) return; liveOn = false; stream && stream.getTracks().forEach(t => t.stop()); stream = null; $('#s-live').textContent = 'Live-Kamera'; }
+$('#s-live').onclick = startLive;
+
+function protokoll(){ save(); return {modul:'schaden', kennzeichen:S.kz, pruefer:S.pr, erstellt:new Date().toISOString(), fahrzeug: lastVehicle?.fahrzeug || null,
+  schaeden: S.schaeden.map((d,i) => ({nr:i+1, art:d.art, schwere:d.schwere, bauteil:d.bauteil, position:d.position, notiz:d.notiz, zeit:d.zeit, foto:d.foto})),
+  hinweis:'Schadstellen manuell markiert; Fahrzeug, Bauteile und Kennzeichen lokal von Mirage erkannt.'}; }
+function protokollText(){ const p = protokoll(); return [`Schadensprotokoll ${p.kennzeichen || '(ohne Kennzeichen)'} – ${stamp()}`, p.pruefer ? `Prüfer: ${p.pruefer}` : '', ...(p.schaeden.length ? p.schaeden.map(d => `${d.nr}. ${d.art} (${d.schwere}) an ${d.bauteil}, ${d.position}${d.notiz ? ' – ' + d.notiz : ''} [${d.zeit}]`) : ['Keine Schäden erfasst.'])].filter(Boolean).join('\n'); }
+$('#s-txt').onclick = () => copy(protokollText());
+$('#s-json').onclick = () => copy(JSON.stringify(protokoll(), null, 2));
+$('#s-send').onclick = () => deliver(protokoll());
+$('#s-new').onclick = () => { if (S.schaeden.length && !$('#s-new').dataset.sure) { $('#s-new').dataset.sure = 1; $('#s-new').textContent = 'Wirklich alles leeren?'; setTimeout(() => { delete $('#s-new').dataset.sure; $('#s-new').textContent = 'Neues Fahrzeug'; }, 3000); return; }
+  S = {kz:'', pr:S.pr, schaeden:[]}; $('#kz').value = ''; save(); shot = null; lastVehicle = null; $('#s-info').textContent = ''; $('#s-stage').innerHTML = '<div class="empty">Noch kein Foto.</div>'; renderList(); delete $('#s-new').dataset.sure; $('#s-new').textContent = 'Neues Fahrzeug'; };
+renderList();
+
+// ---------- Logik Dokument ----------
+const TYPES = [
+  {name:'CMR-Frachtbrief', re:[/\bCMR\b/i, /frachtbrief/i, /lettre de voiture/i, /consignment note/i, /exp[ée]diteur/i, /frachtf[üu]hrer|transporteur|carrier/i, /internationaler/i]},
+  {name:'Lieferschein', re:[/lieferschein/i, /delivery note/i, /packing slip/i, /warenempf[äa]nger/i, /empfang(s)?best[äa]tig/i, /\bLS[\s-]?Nr/i, /lieferdatum/i]},
+  {name:'Gutschrift', re:[/gutschrift/i, /credit note/i]},
+  {name:'Rechnung', re:[/rechnung(?!sadresse|sanschrift)/i, /invoice/i, /\b(MwSt|USt)/i, /zahlbar|zahlungsziel|f[äa]llig/i, /\bIBAN\b/i, /gesamtbetrag|rechnungsbetrag|nettobetrag|bruttobetrag/i]},
+  {name:'Packliste', re:[/packliste|packing list/i]},
+  {name:'Auftrag / Bestellung', re:[/auftragsbest[äa]tigung|bestellung|purchase order|transportauftrag|frachtauftrag/i]},
+  {name:'Zolldokument', re:[/\bzoll|customs|\bMRN\b|\bT1\b|ausfuhrbegleit/i]},
+  {name:'Wiegeschein', re:[/wiegeschein|w[äa]geschein|weighing/i]}
+];
+function classify(lines){
+  const scores = TYPES.map(t => { let s = 0; lines.forEach((l, i) => t.re.forEach((r, k) => { if (r.test(l)) s += (k === 0 ? 2 : 1) * (i < 4 ? 2 : 1); })); return {name:t.name, s}; });
+  const g = scores.find(x => x.name === 'Gutschrift'), r = scores.find(x => x.name === 'Rechnung'); if (g.s && r.s) r.s = Math.max(0, r.s - g.s);
+  scores.sort((a,b) => b.s - a.s); const sum = scores.reduce((a,b) => a + b.s, 0);
+  return scores[0].s ? {art:scores[0].name, sicherheit:+(scores[0].s/sum).toFixed(2)} : {art:'Unbekannt', sicherheit:0};
+}
+const LABEL = /(rechnungs?[\s-]?(?:nr|nummer|no)|invoice\s*(?:no|number|#)|lieferschein[\s-]?(?:nr|nummer)|ls[\s-]?nr|beleg[\s-]?(?:nr|nummer)|cmr[\s-]?(?:nr|nummer)|auftrags?[\s-]?(?:nr|nummer)|bestell[\s-]?(?:nr|nummer)|kunden[\s-]?(?:nr|nummer)|sendungs?[\s-]?(?:nr|nummer)|referenz|ref\.|nummer|nr\.|no\.)\s*[:.#]?\s*([A-Z0-9][A-Z0-9\-\/\.]{2,})/i;
+function fields(lines){
+  const nummern = [], daten = new Set(), betraege = new Set(), kz = new Set();
+  lines.forEach((l, i) => {
+    let m = l.match(LABEL);
+    if (m && /\d/.test(m[2])) nummern.push({bezeichnung: m[1].replace(/\s+/g,' ').trim(), wert: m[2].replace(/[.\-\/]+$/,'')});
+    else if (/(nr|nummer|no)\.?\s*:?\s*$/i.test(l) && lines[i+1] && /^[A-Z0-9][A-Z0-9\-\/]{2,}$/i.test(lines[i+1].trim()) && /\d/.test(lines[i+1])) nummern.push({bezeichnung: l.replace(/[:\s]+$/,''), wert: lines[i+1].trim()});
+    for (const d of l.matchAll(/\b(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})\b/g)) daten.add(d[0]);
+    for (const b of l.matchAll(/(\d{1,3}(?:[.\s]\d{3})*,\d{2})\s*(€|EUR)?/g)) betraege.add(b[1] + (b[2] ? ' €' : ''));
+    const p = plateFrom([l]); if (p) kz.add(p);
+  });
+  return {nummern, daten:[...daten], betraege:[...betraege], kennzeichen:[...kz]};
+}
+const norm = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const loose = s => norm(s).replace(/O/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2');
+function lev(a, b){ const d = Array.from({length:b.length+1}, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j]+1, d[j-1]+1, p + (a[i-1] === b[j-1] ? 0 : 1)); p = t; } } return d[b.length]; }
+function match(soll, lines){
+  if (!soll) return {status:'keine_vorgabe', fundstelle:null};
+  const n = norm(soll), f = loose(soll);
+  for (const l of lines) if (norm(l).includes(n)) return {status:'gefunden', fundstelle:l};
+  for (const l of lines) if (loose(l).includes(f)) return {status:'pruefen', fundstelle:l, grund:'Gleiche Nummer bis auf leicht verwechselbare Zeichen (z. B. O/0, I/1)'};
+  let best = null; const tol = f.length > 9 ? 2 : 1;
+  for (const l of lines) { const L = loose(l); for (let k = Math.max(f.length - 1, 1); k <= f.length + 1; k++) for (let i = 0; i + k <= L.length; i++) { const dd = lev(f, L.slice(i, i + k)); if (dd <= tol && (!best || dd < best.d)) best = {d:dd, l}; } }
+  if (best) return {status:'pruefen', fundstelle:best.l, grund:`Ähnliche Nummer (${best.d} Zeichen abweichend), bitte mit dem Original vergleichen`};
+  return {status:'nicht_gefunden', fundstelle:null};
+}
+async function dokument(src, soll){
+  const {result, ms, canvas} = await mirage(src, {sections:['text'], fields:['bbox','score'], max_text_lines:80}, {maxSide:1600, language:null});
+  const tx = (result.text || []).slice().sort((a,b) => (a.bbox[1]-b.bbox[1]) || (a.bbox[0]-b.bbox[0]));
+  const lines = tx.map(t => t.string);
+  const c = classify(lines), m = match((soll||'').trim(), lines);
+  return {modul:'dokument', dokumentart:c.art, sicherheit:c.sicherheit, soll:(soll||'').trim() || null, abgleich:m, felder:fields(lines), text:lines, dauer_ms:ms, _canvas:canvas, _tx:tx};
+}
+
+// ---------- UI Dokument ----------
+$('#soll').value = params.get('soll') || store.get('lkwcheck.soll') || '';
+$('#soll').addEventListener('input', () => store.set('lkwcheck.soll', $('#soll').value));
+let lastDoc = null, lastSrc = null;
+const VERD = {gefunden:['v-ok','Nummer gefunden'], pruefen:['v-warn','Bitte prüfen'], nicht_gefunden:['v-bad','Nummer nicht gefunden'], keine_vorgabe:['v-none','Keine Soll-Nummer angegeben']};
+async function analyseDoc(src){
+  lastSrc = src; const st = $('#d-stage'); if (!st.querySelector('canvas.view')) st.innerHTML = '<div class="empty">Bild wird vorbereitet …</div>';
+  busy(st, ready ? 'Mirage liest das Dokument …' : 'Warte auf Bildmodell …'); $('#d-out').innerHTML = '';
+  try { const r = await dokument(src, $('#soll').value); lastDoc = r; showDoc(r); }
+  catch (e) { $('#d-out').innerHTML = `<p class="hint">Analyse fehlgeschlagen: ${esc(e.message)}</p>`; }
+  busy(st, null);
+}
+function showDoc(r){
+  draw($('#d-stage'), r._canvas, r._tx.map(t => ({bbox:t.bbox, hit: r.abgleich.fundstelle === t.string, color:'rgba(120,120,110,.55)'})));
+  const [cls, head] = VERD[r.abgleich.status], f = r.felder;
+  const kv = (k, v) => v && v.length ? `<dt>${esc(k)}</dt><dd>${v.map(esc).join('<br>')}</dd>` : '';
+  $('#d-out').innerHTML = `
+    <div class="doctype">${esc(r.dokumentart)}</div>
+    <p class="hint" style="margin:0">${r.sicherheit ? 'Erkannt an Schlüsselwörtern im Text, Sicherheit ' + Math.round(r.sicherheit*100) + ' %' : 'Keine typischen Schlüsselwörter gefunden'} · ${r.text.length} Textzeilen · ${r.dauer_ms} ms lokal</p>
+    <div class="verdict ${cls}"><b>${head}</b>${r.soll ? `<span>Soll: ${esc(r.soll)}</span>` : ''}${r.abgleich.fundstelle ? `<span>Fundstelle: „${esc(r.abgleich.fundstelle)}“</span>` : ''}${r.abgleich.grund ? `<span>${esc(r.abgleich.grund)}</span>` : ''}</div>
+    <h3>Ausgelesene Angaben</h3>
+    <dl class="kv">${kv('Nummern', f.nummern.map(n => n.bezeichnung + ': ' + n.wert))}${kv('Datum', f.daten)}${kv('Beträge', f.betraege)}${kv('Kennzeichen', f.kennzeichen)}${!f.nummern.length && !f.daten.length && !f.betraege.length ? '<dt>–</dt><dd>Keine Felder erkannt</dd>' : ''}</dl>
+    <div class="actions"><button class="pri" id="d-send" type="button">Ergebnis übergeben</button><button id="d-re" type="button">Mit neuer Soll-Nummer prüfen</button><button id="d-json" type="button">JSON kopieren</button></div>
+    <details><summary>Gelesener Text (${r.text.length} Zeilen)</summary><ol class="ocr">${r.text.map(l => `<li${l === r.abgleich.fundstelle ? ' class="hit"' : ''}>${esc(l)}</li>`).join('')}</ol></details>
+    <div class="note">Die Texterkennung von Mirage ist klein und nicht fehlerfrei. Bei „Bitte prüfen“ oder Rot das Original ansehen; schräge, unscharfe oder handschriftliche Belege werden schlechter gelesen.</div>`;
+  $('#d-send').onclick = () => deliver(clean(r));
+  $('#d-json').onclick = () => copy(JSON.stringify(clean(r), null, 2));
+  $('#d-re').onclick = () => { const x = clean(r); x.soll = $('#soll').value.trim() || null; x.abgleich = match(x.soll, r.text); Object.assign(r, x); showDoc(r); $('#soll').focus(); };
+}
+const clean = r => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_')));
+onPick($('#d-cam'), analyseDoc); onPick($('#d-file'), analyseDoc);
+
+// ---------- Übergabe / Schnittstelle ----------
+async function copy(t){ try { await navigator.clipboard.writeText(t); toast('In die Zwischenablage kopiert'); } catch { const a = document.createElement('textarea'); a.className = 'copyarea'; a.value = t; a.readOnly = true; (document.querySelector('section:not([hidden]) .actions') || document.body).after(a); a.select(); toast('Text markiert, bitte kopieren'); } }
+function deliver(obj){
+  const msg = {typ:'lkwcheck.ergebnis', ergebnis:obj}; let sent = false;
+  try { if (window.parent !== window) { window.parent.postMessage(msg, '*'); sent = true; } } catch {}
+  try { if (window.opener) { window.opener.postMessage(msg, '*'); sent = true; } } catch {}
+  const back = params.get('zurueck');
+  if (back && /^[a-z][a-z0-9+.-]*:/i.test(back) && !/^javascript:/i.test(back)) {
+    const slim = JSON.stringify(obj, (k, v) => k === 'foto' ? undefined : v);
+    location.href = back + (back.includes('?') ? '&' : '?') + 'ergebnis=' + encodeURIComponent(slim); return;
+  }
+  if (sent) toast('Ergebnis an die aufrufende App übergeben'); else copy(JSON.stringify(obj, null, 2));
+}
+window.addEventListener('message', async e => {
+  const d = e.data; if (!d || d.modul !== 'schaden' || !d.bild || d.typ === 'lkwcheck.ergebnis') return;
+  let out;
+  try {
+    if (d.modul === 'dokument') { const r = await dokument(d.bild, d.soll); out = clean(r); }
+    else if (d.modul === 'schaden') { const r = await fahrzeug(d.bild); out = clean(r); }
+    else return;
+  } catch (err) { out = {modul:d.modul, fehler:String(err.message || err)}; }
+  (e.source || window.parent).postMessage({typ:'lkwcheck.ergebnis', anfrage:d.id ?? null, ergebnis:out}, '*');
+});
+window.LkwCheck = {bereit: () => readyP, mirage: (src, opt) => mirage(src, opt).then(r => r.result), fahrzeug: src => fahrzeug(src).then(clean)};
+
+// ---------- Ansichten ----------
+function route(){ let v = (location.hash || '').slice(1); const m = params.get('modul'); if (!['schaden','schnittstelle'].includes(v)) v = 'schaden';
+  document.querySelectorAll('main>section').forEach(s => s.hidden = s.id !== 'v-' + v);
+  document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
+  if (v !== 'schaden') stopLive(); }
+addEventListener('hashchange', route); route();
+
+startWorker();
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Truck Damage Check
+
+Web-Modul zur Schadensdokumentation an LKWs, läuft komplett auf dem Gerät (iPhone, Android, Laptop), auch offline. Bildmodell: [Mirage](https://cactuscompute.com/blog/mirage) von Cactus Compute (22 MB, Apache 2.0), ausgeführt als WebAssembly im Browser.
+
+**Ablauf:** Foto (oder Live-Kamera) → Mirage erkennt Fahrzeug, Bauteile und Kennzeichen → Schadstelle antippen → Art und Schwere wählen → Protokoll als Text oder JSON übergeben.
+
+> Mirage erkennt **keine Schäden selbst**, es ist nicht darauf trainiert. Schadstellen werden per Tipp markiert. Für automatische Erkennung ein trainiertes Schadensmodell (z. B. RT-DETR, YOLOX oder YOLO mit passender Lizenz) ergänzen; die Schnittstelle bleibt gleich.
+
+## Nutzung auf dem iPhone
+Seite in Safari öffnen, warten bis „Mirage bereit“ erscheint, dann Teilen → „Zum Home-Bildschirm“. Danach startet die App offline.
+
+## Aufruf aus anderer Software
+- **Link:** `?kennzeichen=HH-AB-1234&zurueck=https://ihre-app.de/rueckgabe` → „Protokoll übergeben“ öffnet `zurueck?ergebnis=<JSON>` (ohne Fotos).
+- **iframe:** `frame.contentWindow.postMessage({ modul: 'schaden', bild: datei, id: 1 }, '*')` → Antwort `{ typ: 'lkwcheck.ergebnis', anfrage: 1, ergebnis: {...} }`.
+- **JavaScript:** `await LkwCheck.fahrzeug(blob)`, `await LkwCheck.mirage(blob, { sections: ['objects','text'] })`.
+
+## Dateien
+`index.html` (App), `worker.js` (Modell im Hintergrund), `sw.js` (Offline-Speicher), `engine/` (Cactus-Engine 4.2.2 als WebAssembly + `mirage.cact`).
