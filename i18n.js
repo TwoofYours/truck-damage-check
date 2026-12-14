@@ -11,17 +11,23 @@
     ['de', 'Deutsch', '<rect width="30" height="20" fill="#000"/><rect y="6.67" width="30" height="6.67" fill="#dd0000"/><rect y="13.33" width="30" height="6.67" fill="#ffce00"/>'],
     ['en', 'English', '<rect width="30" height="20" fill="#012169"/><path d="M0 0L30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L30 20M30 0L0 20" stroke="#c8102e" stroke-width="1.4"/><path d="M15 0V20M0 10H30" stroke="#fff" stroke-width="6"/><path d="M15 0V20M0 10H30" stroke="#c8102e" stroke-width="3.4"/>'],
     ['pl', 'Polski', '<rect width="30" height="20" fill="#fff"/><rect y="10" width="30" height="10" fill="#dc143c"/>'],
+    ['cs', 'Čeština', '<rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#d7141a"/><path d="M0 0L15 10L0 20z" fill="#11457e"/>'],
+    ['hr', 'Hrvatski', '<rect width="30" height="20" fill="#ff0000"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#171796"/><path d="M12 5.5h6v6.5a3 3 0 0 1-6 0z" fill="#fff" stroke="#ff0000" stroke-width=".4"/><path d="M12 5.5h1.5v1.5H12zM15 5.5h1.5v1.5H15zM13.5 7h1.5v1.5h-1.5zM16.5 7H18v1.5h-1.5zM12 8.5h1.5V10H12zM15 8.5h1.5V10H15zM13.5 10h1.5v1.5h-1.5zM16.5 10H18v1.5h-1.5z" fill="#ff0000"/>'],
+    ['sl', 'Slovenščina', '<rect width="30" height="20" fill="#fff"/><rect y="6.67" width="30" height="6.67" fill="#0000ff"/><rect y="13.33" width="30" height="6.67" fill="#ff0000"/><path d="M6 3.5h5v4.5a2.5 2.5 0 0 1-5 0z" fill="#0000ff" stroke="#ff0000" stroke-width=".4"/><path d="M6.6 8.4l1.9-2.6 1.9 2.6z" fill="#fff"/>'],
     ['ro', 'Română', '<rect width="10" height="20" fill="#002b7f"/><rect x="10" width="10" height="20" fill="#fcd116"/><rect x="20" width="10" height="20" fill="#ce1126"/>'],
     ['bg', 'Български', '<rect width="30" height="20" fill="#fff"/><rect y="6.67" width="30" height="6.67" fill="#00966e"/><rect y="13.33" width="30" height="6.67" fill="#d62612"/>'],
     ['uk', 'Українська', '<rect width="30" height="10" fill="#0057b7"/><rect y="10" width="30" height="10" fill="#ffd700"/>'],
     ['ru', 'Русский', '<rect width="30" height="20" fill="#fff"/><rect y="6.67" width="30" height="6.67" fill="#0039a6"/><rect y="13.33" width="30" height="6.67" fill="#d52b1e"/>'],
-    ['tr', 'Türkçe', '<rect width="30" height="20" fill="#e30a17"/><circle cx="11" cy="10" r="5" fill="#fff"/><circle cx="12.3" cy="10" r="4" fill="#e30a17"/><polygon fill="#fff" points="14.30,10.00 15.83,9.44 15.89,7.81 16.89,9.10 18.46,8.65 17.55,10.00 18.46,11.35 16.89,10.90 15.89,12.19 15.83,10.56"/>'],
-    ['cs', 'Čeština', '<rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#d7141a"/><path d="M0 0L15 10L0 20z" fill="#11457e"/>'],
-    ['hu', 'Magyar', '<rect width="30" height="20" fill="#ce2939"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#477050"/>'],
+    ['lt', 'Lietuvių', '<rect width="30" height="20" fill="#fdb913"/><rect y="6.67" width="30" height="6.67" fill="#006a44"/><rect y="13.33" width="30" height="6.67" fill="#c1272d"/>'],
+    ['es', 'Español', '<rect width="30" height="20" fill="#aa151b"/><rect y="5" width="30" height="10" fill="#f1bf00"/>'],
+    ['pt', 'Português', '<rect width="30" height="20" fill="#ff0000"/><rect width="12" height="20" fill="#006600"/><circle cx="12" cy="10" r="3.6" fill="#ffcc00"/><path d="M10.3 8.3h3.4v2.6a1.7 1.7 0 0 1-3.4 0z" fill="#fff" stroke="#ff0000" stroke-width=".6"/>'],
+    ['fr', 'Français', '<rect width="10" height="20" fill="#0055a4"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ef4135"/>'],
+    ['it', 'Italiano', '<rect width="10" height="20" fill="#009246"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce2b37"/>'],
+    ['da', 'Dansk', '<rect width="30" height="20" fill="#c8102e"/><rect x="9" width="3.5" height="20" fill="#fff"/><rect y="8.25" width="30" height="3.5" fill="#fff"/>'],
   ];
-  // Angeboten werden nur Sprachen, die zu mindestens 80 % übersetzt sind (Deutsch immer)
+  // Angeboten werden nur Sprachen, die zu mindestens 75 % übersetzt sind (Deutsch immer)
   const T = window.TEXTE || {}, KEY = 'sprache', ANZ = Object.keys(T).length;
-  const AKTIV = SPRACHEN.filter(([c]) => c === 'de' || (ANZ && Object.values(T).filter(e => e[c]).length / ANZ >= 0.8));
+  const AKTIV = SPRACHEN.filter(([c]) => c === 'de' || (ANZ && Object.values(T).filter(e => e[c]).length / ANZ >= 0.75));
   const CODES = AKTIV.map(s => s[0]);
   const gespeichert = () => { try { return localStorage.getItem(KEY) || '' } catch { return '' } };
   const system = () => { for (const l of navigator.languages || [navigator.language || '']) { const c = String(l).toLowerCase().split('-')[0]; if (CODES.includes(c)) return c; } return CODES.includes('en') ? 'en' : 'de'; };
