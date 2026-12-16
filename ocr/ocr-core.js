@@ -3,13 +3,16 @@
 (function (root) {
   const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 
-  function OCR(ort, detModel, recModel, dict) {
+  // providers: z. B. ['webgpu', 'wasm'] (Grafikchip, sonst Prozessor) oder ['wasm'] (nur Prozessor)
+  function OCR(ort, detModel, recModel, dict, providers) {
     this.ort = ort; this.dict = dict.concat([' ']);
+    const ep = providers || ['wasm'];
     this.ready = Promise.all([
-      ort.InferenceSession.create(detModel, { executionProviders: ['wasm'] }),
-      ort.InferenceSession.create(recModel, { executionProviders: ['wasm'] })
+      ort.InferenceSession.create(detModel, { executionProviders: ep, logSeverityLevel: 3 }),
+      ort.InferenceSession.create(recModel, { executionProviders: ep, logSeverityLevel: 3 })
     ]).then(([d, r]) => { this.det = d; this.rec = r; });
   }
+  OCR.prototype.release = async function () { try { await this.det?.release(); } catch {} try { await this.rec?.release(); } catch {} };
 
   // Bild bilinear skalieren (RGB)
   function resize(img, w, h) {

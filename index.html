@@ -510,7 +510,7 @@ window.TruckDamageCheck = {bereit: () => readyP, analysieren: async src => { awa
 // ---------- Kennzeichen per Foto (PaddleOCR, auch bei schlechtem Licht) ----------
 let ocrW = null, ocrSeq = 0; const ocrPend = new Map();
 function ocrCall(msg, transfer){
-  if (!ocrW) { ocrW = new Worker('ocr-worker.js?v=1', {type:'module'}); const got = {};
+  if (!ocrW) { ocrW = new Worker('ocr-worker.js?v=2', {type:'module'}); ocrW.postMessage({id: 0, cmd: 'init', rechenweg: new URLSearchParams(location.search).get('rechenweg')}); const got = {};
     ocrW.onmessage = e => { const d = e.data; if (d.progress) { got[d.progress.label] = d.progress.got; const mb = Object.values(got).reduce((a, b) => a + b, 0) / 1048576; $('#kz-out').textContent = t('Texterkennung wird einmalig geladen … {mb} / 12,9 MB', {mb: mb.toFixed(1)}); return; }
       const p = ocrPend.get(d.id); if (!p) return; ocrPend.delete(d.id); d.ok ? p.res(d) : p.rej(new Error(d.error)); }; }
   clearTimeout(ocrAus);
